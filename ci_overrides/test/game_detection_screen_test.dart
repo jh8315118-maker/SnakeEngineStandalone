@@ -28,11 +28,17 @@ void main() {
     expect(find.text('Open Usage Access settings'), findsOneWidget);
   });
 
-  testWidgets('shows the supported game when its package is foreground', (tester) async {
+  testWidgets('automatically starts persistent detection after Usage Access is granted', (tester) async {
+    var started = false;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async {
       if (call.method == 'hasUsageAccess') return true;
       if (call.method == 'getForegroundPackage') return 'com.miniclip.eightballpool';
+      if (call.method == 'startDetectionMonitoring') {
+        started = true;
+        return true;
+      }
+      if (call.method == 'isDetectionMonitoring') return started;
       return null;
     });
 
@@ -40,6 +46,38 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
 
+    expect(started, isTrue);
     expect(find.text('8 Ball Pool is in the foreground'), findsOneWidget);
+    expect(find.text('Background auto-detection is running'), findsOneWidget);
+  });
+
+  testWidgets('can stop persistent detection', (tester) async {
+    var started = false;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'hasUsageAccess') return true;
+      if (call.method == 'getForegroundPackage') return null;
+      if (call.method == 'startDetectionMonitoring') {
+        started = true;
+        return true;
+      }
+      if (call.method == 'stopDetectionMonitoring') {
+        started = false;
+        return true;
+      }
+      if (call.method == 'isDetectionMonitoring') return started;
+      return null;
+    });
+
+    await tester.pumpWidget(const MaterialApp(home: GameDetectionScreen()));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(find.text('Stop background detection'), findsOneWidget);
+
+    await tester.tap(find.text('Stop background detection'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(find.text('Background auto-detection is stopped'), findsOneWidget);
+    expect(find.text('Start background detection'), findsOneWidget);
   });
 }

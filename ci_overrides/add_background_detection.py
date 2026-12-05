@@ -1,0 +1,203 @@
+from pathlib import Path
+import re
+
+project = Path("source/SnakeEngineStandalone")
+activities = list((project / "android/app/src/main/kotlin").rglob("MainActivity.kt"))
+if len(activities) != 1:
+    raise SystemExit(f"Expected one MainActivity.kt, found {len(activities)}")
+activity_path = activities[0]
+activity = activity_path.read_text()
+match = re.search(r"(?m)^package ([^\n]+)", activity)
+if not match:
+    raise SystemExit("Could not find MainActivity package")
+package_name = match.group(1).strip()
+
+service = r'''package __PACKAGE__
+
+import android.app.AppOpsManager
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.Service
+import android.app.usage.UsageEvents
+import android.app.usage.UsageStatsManager
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.Build
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.os.Process
+
+/** User-enabled foreground monitor. Reports app package only; no memory access or gameplay input. */
+class GameDetectionService : Service() {
+    private val handler = Handler(Looper.getMainLooper())
+    private val games = mapOf(
+        "com.miniclip.eightballpool" to "8 Ball Pool",
+        "com.miniclip.carrom" to "Carrom Pool",
+        "com.miniclip.soccerstars" to "Soccer Stars"
+    )
+    private var lastText = ""
+    private val poll = object : Runnable {
+        override fun run() {
+            refreshNotification()
+            handler.postDelayed(this, 1500L)
+        }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        createNotificationChannel()
+        startAsForeground()
+        getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putBoolean(KEY_RUNNING, true).apply()
+        handler.post(poll)
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onDestroy() {
+        handler.removeCallbacks(poll)
+        getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putBoolean(KEY_RUNNING, false).apply()
+        super.onDestroy()
+    }
+
+    private fun startAsForeground() {
+        val notification = buildNotification("Waiting for a supported game")
+        if (Build.VERSION.SDK_INT >= 34) {
+            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
+        }
+    }
+
+    private fun createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(CHANNEL_ID, "Game detection", NotificationManager.IMPORTANCE_LOW)
+            channel.description = "Shows when a supported game is detected"
+            channel.setShowBadge(false)
+            getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        }
+    }
+
+    private fun buildNotification(text: String): Notification {
+        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Notification.Builder(this, CHANNEL_ID)
+        } else {
+            Notification.Builder(this).setPriority(Notification.PRIORITY_LOW)
+        }
+        return builder
+            .setSmallIcon(android.R.drawable.ic_menu_view)
+            .setContentTitle("Snake Engine - Auto detection")
+            .setContentText(text)
+            .setCategory(Notification.CATEGORY_SERVICE)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setShowWhen(false)
+            .build()
+    }
+
+    private fun refreshNotification() {
+        val text = if (!hasUsageAccess()) {
+            "Usage Access is required"
+        } else {
+            val packageName = currentForegroundPackage()
+            if (packageName == null) "No supported game is in the foreground"
+            else (games[packageName] ?: "Supported game") + " detected"
+        }
+        if (text == lastText) return
+        lastText = text
+        getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, buildNotification(text))
+    }
+
+    private fun hasUsageAccess(): Boolean {
+        val appOps = getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
+        return appOps.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), packageName) ==
+            AppOpsManager.MODE_ALLOWED
+    }
+
+    private fun currentForegroundPackage(): String? {
+        val manager = getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
+        val now = System.currentTimeMillis()
+        val events = manager.queryEvents(now - 24L * 60L * 60L * 1000L, now) ?: return null
+        val event = UsageEvents.Event()
+        var newestTimestamp = 0L
+        var newestPackage: String? = null
+        var newestWasForeground = false
+        while (events.hasNextEvent()) {
+            events.getNextEvent(event)
+            val foreground = event.eventType == UsageEvents.Event.ACTIVITY_RESUMED ||
+                event.eventType == UsageEvents.Event.MOVE_TO_FOREGROUND
+            val background = event.eventType == UsageEvents.Event.ACTIVITY_PAUSED ||
+                event.eventType == UsageEvents.Event.MOVE_TO_BACKGROUND
+            if ((foreground || background) && event.timeStamp >= newestTimestamp) {
+                newestTimestamp = event.timeStamp
+                newestWasForeground = foreground
+                newestPackage = if (foreground) event.packageName else null
+            }
+        }
+        return if (newestWasForeground && newestPackage in games) newestPackage else null
+    }
+
+    companion object {
+        private const val PREFS = "game_detection"
+        private const val KEY_RUNNING = "monitoring"
+        private const val CHANNEL_ID = "snake_game_detection"
+        private const val NOTIFICATION_ID = 226
+    }
+}
+'''.replace("__PACKAGE__", package_name)
+
+(activity_path.parent / "GameDetectionService.kt").write_text(service)
+
+if '"startDetectionMonitoring"' not in activity:
+    marker = '                    "shareApp" -> {'
+    if marker not in activity:
+        raise SystemExit("Could not locate shareApp channel branch")
+    operations = '''                    "startDetectionMonitoring" -> {
+                        if (!hasUsageAccess()) {
+                            result.error("usage_access_required", "Grant Usage Access first.", null)
+                        } else {
+                            val serviceIntent = Intent(this, GameDetectionService::class.java)
+                            if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(serviceIntent)
+                            else startService(serviceIntent)
+                            result.success(true)
+                        }
+                    }
+                    "stopDetectionMonitoring" -> {
+                        stopService(Intent(this, GameDetectionService::class.java))
+                        result.success(true)
+                    }
+                    "isDetectionMonitoring" -> result.success(
+                        getSharedPreferences("game_detection", Context.MODE_PRIVATE)
+                            .getBoolean("monitoring", false)
+                    )
+'''
+    activity = activity.replace(marker, operations + marker, 1)
+    activity_path.write_text(activity)
+
+manifest_path = project / "android/app/src/main/AndroidManifest.xml"
+manifest = manifest_path.read_text()
+for permission in (
+    '    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />',
+    '    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />',
+):
+    if permission not in manifest:
+        manifest = manifest.replace("    <queries>", permission + "\n    <queries>", 1)
+
+declaration = '''        <service
+            android:name=".GameDetectionService"
+            android:enabled="true"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="User-enabled foreground monitoring of supported game packages using Android Usage Access" />
+        </service>
+'''
+if 'android:name=".GameDetectionService"' not in manifest:
+    manifest = manifest.replace("    </application>", declaration + "    </application>", 1)
+manifest_path.write_text(manifest)
