@@ -1,4 +1,5 @@
-import 'package:material_ui/material_ui.dart';\nimport 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 import '../services/license_service.dart';
 
 class ActivationScreen extends StatefulWidget {
@@ -13,12 +14,14 @@ class _ActivationScreenState extends State<ActivationScreen> {
   final _api = TextEditingController();
   bool _busy = false;
   String? _message;
-  bool _success = false;\n  String? _deviceId;
+  bool _success = false;
+  String? _deviceId;
 
   @override
   void initState() {
     super.initState();
-    LicenseService.instance.getApiUrl().then((value) { if (mounted) _api.text = value; });\n    LicenseService.instance.getDeviceId().then((value) { if (mounted) setState(() => _deviceId = value); });
+    LicenseService.instance.getApiUrl().then((value) { if (mounted) _api.text = value; });
+    LicenseService.instance.getDeviceId().then((value) { if (mounted) setState(() => _deviceId = value); });
   }
 
   @override
