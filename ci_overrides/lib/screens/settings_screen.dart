@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../services/preferences_service.dart';
@@ -10,6 +11,19 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
+  static const _platformChannel = MethodChannel('com.snake.engine.standalone/game_detection');
+
+  Future<void> _shareApp() async {
+    try {
+      await _platformChannel.invokeMethod<bool>('shareApp');
+    } on PlatformException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(error.message ?? 'Could not open the Android share sheet.')),
+      );
+    }
+  }
+
   late bool _showInstalledOnly;
 
   @override
@@ -89,6 +103,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
           Card(
             child: Column(
               children: [
+                ListTile(
+                  leading: const Icon(Icons.share_outlined, color: Color(0xFF7CF000)),
+                  title: const Text('Share'),
+                  subtitle: const Text('Share the standalone app'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: _shareApp,
+                ),
+                const Divider(indent: 16, endIndent: 16),
                 ListTile(
                   leading: const Icon(Icons.info_outline_rounded, color: Color(0xFF7CF000)),
                   title: const Text('About Us'),
