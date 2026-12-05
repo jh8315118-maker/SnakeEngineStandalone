@@ -262,6 +262,35 @@ void main() {
     expect(autoQueue, isTrue);
   });
 
+  testWidgets('shows live service connection and screen-analysis diagnostics', (tester) async {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+      switch (call.method) {
+        case 'hasUsageAccess':
+          return false;
+        case 'isLiveAssistServiceEnabled':
+          return true;
+        case 'isLiveAssistEnabled':
+          return true;
+        case 'isLiveAssistServiceConnected':
+          return true;
+        case 'getLiveAssistDiagnosticStatus':
+          return '8 Ball Pool table found · live aim and best-shot guide';
+        case 'getLiveAssistLastError':
+          return '';
+        default:
+          return null;
+      }
+    });
+
+    await tester.pumpWidget(const MaterialApp(home: GameDetectionScreen()));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    expect(find.text('Live Assist service connected'), findsOneWidget);
+    expect(find.text('8 Ball Pool table found · live aim and best-shot guide'), findsOneWidget);
+  });
+
   testWidgets('Live Assist switch stores the user enabled state', (tester) async {
     var enabled = false;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
