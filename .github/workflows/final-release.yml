@@ -118,8 +118,9 @@ jobs:
             echo "Build attempt $attempt of 3"
             if ./scripts/build_release.sh; then
               exit 0
+            else
+              status=$?
             fi
-            status=$?
             if [[ "$attempt" -eq 3 ]]; then
               exit "$status"
             fi
