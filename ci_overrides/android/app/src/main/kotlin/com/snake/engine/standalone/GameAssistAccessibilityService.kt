@@ -1393,6 +1393,18 @@ class GameAssistAccessibilityService : AccessibilityService() {
             private set
         private const val PREFS = "game_assist"
         private const val KEY_ENABLED = "enabled"
+
+        /** Synthetic bitmap hook used only by the Android instrumentation regression test. */
+        @JvmStatic
+        internal fun analyzeScreenshotForTest(bitmap: Bitmap): FloatArray {
+            val frame = Vision.analyze(bitmap, 0, 0, emptyList(), "pro_fast")
+            return floatArrayOf(
+                if (frame.matchDetected) 1f else 0f,
+                frame.paths.size.toFloat(),
+                frame.ballCount.toFloat(),
+                frame.confidence
+            )
+        }
     }
 }
 
