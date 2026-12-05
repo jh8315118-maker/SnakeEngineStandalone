@@ -1,0 +1,23 @@
+name: snake_engine_standalone
+description: Independent Snake Engine 2.2.6 keyless Android recreation scaffold.
+publish_to: 'none'
+version: 2.2.6+3
+
+environment:
+  sdk: '>=3.14.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  material_ui: 1.12.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/
+    - assets/recovered/
+    - assets/recovered/social_icons/
