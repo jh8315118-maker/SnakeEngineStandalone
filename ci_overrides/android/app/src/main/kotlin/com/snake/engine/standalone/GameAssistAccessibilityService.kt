@@ -50,6 +50,45 @@ internal fun isExplicitQueueLabel(label: String, isCarrom: Boolean): Boolean =
         label in setOf("find opponent", "find match", "quick play", "join table")
     }
 
+/** Prevents Auto Play from firing again until a shot has changed the table and the balls settle. */
+internal class BallSettleGate(
+    private val requiredStableFrames: Int = 3,
+    private val minimumShotAgeMs: Long = 2200L
+) {
+    private var shotFingerprint: Long? = null
+    private var shotAtMs = 0L
+    private var lastObservedFingerprint: Long? = null
+    private var stableFrames = 0
+
+    fun markShot(fingerprint: Long, nowMs: Long) {
+        shotFingerprint = fingerprint.takeIf { it != 0L }
+        shotAtMs = nowMs
+        lastObservedFingerprint = null
+        stableFrames = 0
+    }
+
+    fun hasSettled(currentFingerprint: Long, nowMs: Long): Boolean {
+        val previousShot = shotFingerprint ?: return false
+        if (currentFingerprint == 0L) return false
+        if (lastObservedFingerprint == currentFingerprint) {
+            stableFrames++
+        } else {
+            lastObservedFingerprint = currentFingerprint
+            stableFrames = 1
+        }
+        return currentFingerprint != previousShot &&
+            stableFrames >= requiredStableFrames &&
+            nowMs - shotAtMs >= minimumShotAgeMs
+    }
+
+    fun reset() {
+        shotFingerprint = null
+        shotAtMs = 0L
+        lastObservedFingerprint = null
+        stableFrames = 0
+    }
+}
+
 /** Local-only 8 Ball Pool screen reader and non-touchable trajectory overlay. */
 class GameAssistAccessibilityService : AccessibilityService() {
     private val handler = Handler(Looper.getMainLooper())
@@ -63,6 +102,7 @@ class GameAssistAccessibilityService : AccessibilityService() {
     private var lastAutoShotAt = 0L
     private var lastAimAdjustAt = 0L
     private var aimAdjustAttempts = 0
+    private val ballSettleGate = BallSettleGate()
     @Volatile private var lastQueueActionAt = 0L
     @Volatile private var lastQueueSignature: String? = null
     private val gamePackage = "com.miniclip.eightballpool"
@@ -682,10 +722,14 @@ class GameAssistAccessibilityService : AccessibilityService() {
         if (frame == null || !frame.matchDetected) {
             autoShotArmed = true
             aimAdjustAttempts = 0
+            ballSettleGate.reset()
             recordAutomationStatus("auto_play_status", "Waiting for a confirmed live match")
             return
         }
         if (!autoPlayEnabled()) {
+            autoShotArmed = true
+            aimAdjustAttempts = 0
+            ballSettleGate.reset()
             recordAutomationStatus("auto_play_status", "Disabled")
             return
         }
@@ -694,16 +738,28 @@ class GameAssistAccessibilityService : AccessibilityService() {
         if (!frame.playerTurnConfirmed) {
             autoShotArmed = true
             aimAdjustAttempts = 0
+            ballSettleGate.reset()
             recordAutomationStatus("auto_play_status", "Waiting for a confirmed your-turn indicator")
             return
         }
+
+        val now = System.currentTimeMillis()
+        if (!autoShotArmed) {
+            if (!ballSettleGate.hasSettled(frame.ballFingerprint, now)) {
+                recordAutomationStatus("auto_play_status", "Shot sent · waiting for the balls to move and settle")
+                return
+            }
+            autoShotArmed = true
+            aimAdjustAttempts = 0
+            recordAutomationStatus("auto_play_status", "Balls settled · preparing the next shot")
+        }
+
         val current = frame.currentAim
         val desired = frame.recommendedAim
         val cue = frame.cue
         if (!frame.hasAimGuide || current == null || desired == null || cue == null) {
-            autoShotArmed = true
             aimAdjustAttempts = 0
-            recordAutomationStatus("auto_play_status", "Waiting for your turn and a readable aiming line")
+            recordAutomationStatus("auto_play_status", "Waiting for a readable aiming line")
             return
         }
 
@@ -711,7 +767,6 @@ class GameAssistAccessibilityService : AccessibilityService() {
         val cross = current.x * desired.y - current.y * desired.x
         val errorRadians = kotlin.math.atan2(cross, dot)
         val errorDegrees = Math.toDegrees(errorRadians.toDouble()).toFloat()
-        val now = System.currentTimeMillis()
 
         // Miniclip's mobile controls allow aiming by dragging the cue.
         // Drag a point on the visible cue stick to the best-shot direction,
@@ -752,14 +807,15 @@ class GameAssistAccessibilityService : AccessibilityService() {
                 autoShotArmed = true
                 recordAutomationStatus("auto_play_status", "Auto-aiming toward the clearest legal-looking pocket path")
             } else {
-                recordAutomationStatus("auto_play_status", "Android rejected the aim gesture")
+                lastAimAdjustAt = now
+                recordAutomationStatus("auto_play_status", "Android rejected the aim gesture · retrying after cooldown")
             }
             return
         }
 
         aimAdjustAttempts = 0
         if (!autoShotArmed) return
-        if (now - lastAutoShotAt < 4500L) return
+        if (now - lastAutoShotAt < 2200L) return
         val start = frame.powerBarStart
         val end = frame.powerBarEnd
         if (start == null || end == null) {
@@ -777,19 +833,25 @@ class GameAssistAccessibilityService : AccessibilityService() {
             .addStroke(GestureDescription.StrokeDescription(path, 0L, 360L))
             .build()
         lastAutoShotAt = now
-        autoShotArmed = false
         val accepted = dispatchGesture(gesture, object : GestureResultCallback() {
             override fun onCompleted(gestureDescription: GestureDescription?) {
-                recordAutomationStatus("auto_play_status", "Shot released · waiting for next turn")
+                recordAutomationStatus("auto_play_status", "Shot released · waiting for the balls to settle")
             }
             override fun onCancelled(gestureDescription: GestureDescription?) {
-                recordAutomationStatus("auto_play_status", "Shot release was cancelled")
                 autoShotArmed = true
+                ballSettleGate.reset()
+                recordAutomationStatus("auto_play_status", "Shot release was cancelled · ready to retry")
             }
         }, handler)
+        autoShotArmed = !accepted
+        if (accepted) {
+            ballSettleGate.markShot(frame.ballFingerprint, now)
+        } else {
+            ballSettleGate.reset()
+        }
         recordAutomationStatus(
             "auto_play_status",
-            if (accepted) "Shot release sent" else "Android rejected the shot gesture"
+            if (accepted) "Shot release sent" else "Android rejected the shot gesture · retrying after cooldown"
         )
     }
 
@@ -810,8 +872,9 @@ class GameAssistAccessibilityService : AccessibilityService() {
                 for (i in 0 until node.childCount) node.getChild(i)?.let(queue::add)
                 continue
             }
-            val rawLabel = (node.text?.toString() ?: node.contentDescription?.toString() ?: "")
-                .trim()
+            val rawLabel = (node.text?.toString()?.takeIf { it.isNotBlank() }
+                ?: node.contentDescription?.toString()?.takeIf { it.isNotBlank() }
+                ?: "").trim()
             val label = normalizeQueueLabel(rawLabel)
             if (rawLabel.isNotEmpty()) {
                 labels.add(label)
@@ -881,6 +944,7 @@ class GameAssistAccessibilityService : AccessibilityService() {
         val confidence: Float,
         val status: String,
         val ballCount: Int,
+        val ballFingerprint: Long,
         val hasAimGuide: Boolean,
         val powerBarStart: PointF?,
         val powerBarEnd: PointF?,
@@ -1117,6 +1181,13 @@ class GameAssistAccessibilityService : AccessibilityService() {
                     path.map { PointF(it.x * sx + offsetX, it.y * sy + offsetY) }
                 }
                 val translatedCue = cue?.let { PointF(it.x * sx + offsetX, it.y * sy + offsetY) }
+                val fingerprintScale = max(4f, tw * .02f)
+                val ballFingerprint = if (blobs.isEmpty()) 0L else {
+                    blobs.sortedWith(compareBy<Blob> { it.x }.thenBy { it.y })
+                        .joinToString("|") {
+                            "${(it.x / fingerprintScale).toInt()}:${(it.y / fingerprintScale).toInt()}"
+                        }.hashCode().toLong()
+                }
                 val currentDirection = direction?.let { PointF(it.x, it.y) }
                 val recommended = recommendedDirection?.let { PointF(it.x, it.y) }
                 val powerStartY = (table.top + th * .12f) * sy + offsetY
@@ -1133,6 +1204,7 @@ class GameAssistAccessibilityService : AccessibilityService() {
                     confidence,
                     status,
                     blobs.size,
+                    ballFingerprint,
                     direction != null,
                     powerBarStart,
                     powerBarEnd,
@@ -1187,7 +1259,7 @@ class GameAssistAccessibilityService : AccessibilityService() {
         }
 
         private fun emptyFrame(status: String): Frame = Frame(
-            emptyList(), null, false, false, 0f, status, 0, false,
+            emptyList(), null, false, false, 0f, status, 0, 0L, false,
             null, null, null, null, 0f, 0f
         )
 
