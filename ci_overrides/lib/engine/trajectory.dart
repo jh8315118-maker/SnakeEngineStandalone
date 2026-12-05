@@ -58,6 +58,8 @@ class ShotPrediction {
     this.ghostBallCenter,
     this.objectPath = const [],
     this.objectRebounds = 0,
+    this.cuePocketed = false,
+    this.objectPocketed = false,
   });
 
   final List<Vec2> cuePath;
@@ -221,8 +223,9 @@ TrajectoryResult traceRectangularTable({
 /// It uses circle contact geometry and an ideal equal-mass, frictionless
 /// collision: the target receives the cue ball's normal velocity component,
 /// while the cue ball retains the tangential component. Cushions are modeled
-/// as perfectly elastic rectangular reflections. Spin, throw, pockets,
-/// cloth friction and game-specific rules are not included.
+/// as perfectly elastic rectangular reflections. Optional circular pockets
+/// stop a path when a ball center enters the usable pocket opening. Spin,
+/// throw, cloth friction and game-specific rules are not included.
 ShotPrediction predictPracticeShot({
   required Vec2 cueCenter,
   required Vec2 direction,
