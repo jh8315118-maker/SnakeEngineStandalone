@@ -264,9 +264,9 @@ class GameAssistAccessibilityService : AccessibilityService() {
     private fun attemptAutoQueueFromText(lines: List<ScreenText>, offsetX: Int, offsetY: Int) {
         if (!autoQueueEnabled() || lines.isEmpty()) return
         val allowed = if (foregroundPackage == carromPackage) {
-            setOf("play carrom", "play disc pool", "find match", "quick play", "join table", "join", "play now", "play again", "play")
+            setOf("play carrom", "play disc pool", "find match", "quick play", "join table", "play now", "play again")
         } else {
-            setOf("find opponent", "find match", "quick play", "join table", "join", "play now", "play again", "play")
+            setOf("find opponent", "find match", "quick play", "join table", "play now", "play again")
         }
         fun normalize(value: String) = value.lowercase(Locale.US)
             .replace(Regex("[^a-z0-9 ]"), " ")
@@ -280,9 +280,8 @@ class GameAssistAccessibilityService : AccessibilityService() {
             when (label) {
                 "find match", "find opponent" -> 0
                 "quick play", "play now", "play again" -> 1
-                "join table", "join" -> 2
+                "join table" -> 2
                 "play carrom", "play disc pool" -> 3
-                "play" -> 4
                 else -> 5
             }
         }.firstOrNull() ?: run {
@@ -358,6 +357,14 @@ class GameAssistAccessibilityService : AccessibilityService() {
         }
         if (!autoPlayEnabled()) {
             recordAutomationStatus("auto_play_status", "Disabled")
+            return
+        }
+        // Fail closed: an aim line can remain visible during an opponent turn.
+        // Only release a shot when OCR positively identifies this player's turn.
+        if (!frame.playerTurnConfirmed) {
+            autoShotArmed = true
+            aimAdjustAttempts = 0
+            recordAutomationStatus("auto_play_status", "Waiting for a confirmed your-turn indicator")
             return
         }
         val current = frame.currentAim
@@ -456,9 +463,9 @@ class GameAssistAccessibilityService : AccessibilityService() {
         val root = rootInActiveWindow ?: return
         if (root.packageName?.toString() != foregroundPackage) return
         val allowed = if (foregroundPackage == carromPackage) {
-            setOf("play carrom", "play disc pool", "find match", "quick play", "join", "join table", "play now", "play again", "play")
+            setOf("play carrom", "play disc pool", "find match", "quick play", "join table", "play now", "play again")
         } else {
-            setOf("find opponent", "find match", "quick play", "join", "join table", "play now", "play again", "play")
+            setOf("find opponent", "find match", "quick play", "join table", "play now", "play again")
         }
         val queue = java.util.ArrayDeque<AccessibilityNodeInfo>()
         queue.add(root)
@@ -517,6 +524,7 @@ class GameAssistAccessibilityService : AccessibilityService() {
         val paths: List<List<PointF>>,
         val cue: PointF?,
         val matchDetected: Boolean,
+        val playerTurnConfirmed: Boolean,
         val confidence: Float,
         val status: String,
         val ballCount: Int,
@@ -658,6 +666,16 @@ class GameAssistAccessibilityService : AccessibilityService() {
                     val label = item.text.lowercase(Locale.US)
                     stateWords.any { label.contains(it) }
                 }
+                // Do not infer turn ownership from table visibility or an aim guide.
+                // Auto Play remains idle unless the visible HUD explicitly says it is
+                // this player's turn. OCR misses therefore fail safely instead of firing.
+                val playerTurnConfirmed = screenText.any { item ->
+                    val label = item.text.lowercase(Locale.US)
+                        .replace(Regex("[^a-z0-9 ]"), " ")
+                        .replace(Regex("\\s+"), " ")
+                        .trim()
+                    listOf("your turn", "your shot", "your move").any { label.contains(it) }
+                }
                 // The live 8 Ball Pool table presents a vertical power bar on the
                 // left and an aiming wheel on the right. These controls distinguish
                 // the interactive table from a static table preview when OCR cannot
@@ -721,6 +739,7 @@ class GameAssistAccessibilityService : AccessibilityService() {
                     translated,
                     translatedCue,
                     matchDetected,
+                    playerTurnConfirmed,
                     confidence,
                     status,
                     blobs.size,
