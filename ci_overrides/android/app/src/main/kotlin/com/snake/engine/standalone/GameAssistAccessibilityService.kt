@@ -42,6 +42,10 @@ internal fun normalizeQueueLabel(value: String): String =
         .replace(Regex("\\s+"), " ")
         .trim()
 
+/** Compare raw MotionEvent pixel movement against Android's pixel-based touch slop. */
+internal fun exceedsPanelTouchSlop(dxPx: Float, dyPx: Float, touchSlopPx: Float): Boolean =
+    kotlin.math.abs(dxPx) > touchSlopPx || kotlin.math.abs(dyPx) > touchSlopPx
+
 /** Only explicit matchmaking controls are actionable; generic Play/Join labels are rejected. */
 internal fun isExplicitQueueLabel(label: String, isCarrom: Boolean): Boolean =
     if (isCarrom) {
@@ -302,6 +306,9 @@ class GameAssistAccessibilityService : AccessibilityService() {
         var startX = 0
         var startY = 0
         var moved = false
+        // MotionEvent raw coordinates and ViewConfiguration touch slop are both pixels.
+        // A fixed 8 px threshold was too small on dense phone displays and swallowed taps.
+        val touchSlop = android.view.ViewConfiguration.get(view.context).scaledTouchSlop.toFloat()
         view.setOnTouchListener { _, event ->
             when (event.actionMasked) {
                 android.view.MotionEvent.ACTION_DOWN -> {
@@ -312,7 +319,7 @@ class GameAssistAccessibilityService : AccessibilityService() {
                 android.view.MotionEvent.ACTION_MOVE -> {
                     val dx = event.rawX - downX
                     val dy = event.rawY - downY
-                    if (kotlin.math.abs(dx) > 8f || kotlin.math.abs(dy) > 8f) moved = true
+                    if (exceedsPanelTouchSlop(dx, dy, touchSlop)) moved = true
                     if (moved) {
                         params.x = startX - dx.toInt()
                         params.y = startY + dy.toInt()
