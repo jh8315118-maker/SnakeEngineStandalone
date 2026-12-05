@@ -35,13 +35,16 @@ function mask(key: string): string {
 }
 
 function cors(request: Request, response: Response): Response {
-  const origin = request.headers.get("Origin") ?? "";
+  const origin = request.headers.get("Origin");
+  const sameOrigin = Boolean(origin) && origin === new URL(request.url).origin;
   const headers = new Headers(response.headers);
-  headers.set("access-control-allow-origin", origin || "*");
-  headers.set("vary", "Origin");
-  headers.set("access-control-allow-methods", "GET,POST,OPTIONS");
-  headers.set("access-control-allow-headers", "Authorization,Content-Type");
-  headers.set("access-control-max-age", "86400");
+  if (origin) headers.set("vary", "Origin");
+  if (sameOrigin) {
+    headers.set("access-control-allow-origin", origin!);
+    headers.set("access-control-allow-methods", "GET,POST,OPTIONS");
+    headers.set("access-control-allow-headers", "Authorization,Content-Type");
+    headers.set("access-control-max-age", "86400");
+  }
   return new Response(response.body, { status: response.status, headers });
 }
 
@@ -70,7 +73,7 @@ async function signedEntitlement(env: Env, payload: Record<string, unknown>): Pr
 async function verifyEntitlement(env: Env, token: string): Promise<Record<string, unknown> | null> {
   const parts = token.split(".");
   if (parts.length !== 2) return null;
-  if ((await hmac(env.ENTITLEMENT_SECRET, parts[0])) !== parts[1]) return null;
+  if (!constantTimeEqual(await hmac(env.ENTITLEMENT_SECRET, parts[0]), parts[1])) return null;
   try {
     const decoded = atob(parts[0].replace(/-/g, "+").replace(/_/g, "/"));
     return JSON.parse(new TextDecoder().decode(Uint8Array.from(decoded, (c) => c.charCodeAt(0))));
@@ -122,7 +125,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
     const body = await request.json() as { key?: string; installation_id?: string; app_version?: string };
     const key = String(body.key ?? "").trim().toUpperCase();
     const install = String(body.installation_id ?? "");
-    if (!/^SE-(?:[A-Z2-9]{5}-){3}[A-Z2-9]{5}$/.test(key) || !/^[0-9a-f-]{36}$/i.test(install)) {
+    if (!/^SE-(?:[A-Z2-9]{5}-){3}[A-Z2-9]{5}$/.test(key) || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(install)) {
       return json({ error: "Enter a valid activation key and installation identity." }, 400);
     }
     const keyHash = await hmac(env.KEY_PEPPER, key);
