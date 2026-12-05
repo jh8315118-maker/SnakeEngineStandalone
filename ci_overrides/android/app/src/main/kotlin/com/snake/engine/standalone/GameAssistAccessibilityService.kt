@@ -812,24 +812,25 @@ class GameAssistAccessibilityService : AccessibilityService() {
     )
 
     private class AssistOverlay(context: android.content.Context) : View(context) {
+        private val density = resources.displayMetrics.density
         private var paths: List<List<PointF>> = emptyList()
         private var cue: PointF? = null
         private var caption: String? = null
         private val label = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
-            textSize = 13f
+            textSize = 13f * density
             typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
-            setShadowLayer(4f, 1f, 1f, Color.BLACK)
+            setShadowLayer(4f * density, 1f * density, 1f * density, Color.BLACK)
         }
         private val primary = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.rgb(173, 255, 66)
-            strokeWidth = 3.5f
+            strokeWidth = 3.5f * density
             style = Paint.Style.STROKE
             strokeCap = Paint.Cap.ROUND
         }
         private val secondary = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.rgb(76, 220, 255)
-            strokeWidth = 2.8f
+            strokeWidth = 2.8f * density
             style = Paint.Style.STROKE
             strokeCap = Paint.Cap.ROUND
         }
@@ -851,12 +852,12 @@ class GameAssistAccessibilityService : AccessibilityService() {
                 }
                 canvas.drawPath(path, if (index == 0) primary else secondary)
             }
-            cue?.let { canvas.drawCircle(it.x, it.y, 9f, secondary) }
+            cue?.let { canvas.drawCircle(it.x, it.y, 9f * density, secondary) }
             caption?.let { value ->
                 val text = value.take(58)
-                label.textSize = 12f
+                label.textSize = 12f * density
                 label.color = if (value.contains("detected", ignoreCase = true)) Color.rgb(173, 255, 66) else Color.WHITE
-                canvas.drawText(text, 18f, 32f, label)
+                canvas.drawText(text, 18f * density, 32f * density, label)
             }
         }
     }
