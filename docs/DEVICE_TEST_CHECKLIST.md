@@ -54,6 +54,8 @@ Test this first in an unranked / low-stakes practice environment. Start with Aut
 - [ ] Set a conservative power value and confirm it persists.
 - [ ] Enable Live Assist and Auto Play.
 - [ ] On your turn, confirm the current aiming line is recognized.
+- [ ] Confirm Auto Play remains idle on the opponent's turn even if an aiming line is visible.
+- [ ] Confirm Auto Play requires visible OCR text indicating "Your turn", "Your shot", or "Your move" before making any aim/release gesture; if the text is absent or unclear, it must wait.
 - [ ] Confirm Auto Play attempts to align the cue to the best-shot guide and waits for a new screen frame before releasing.
 - [ ] Confirm the selected power gesture is applied only after the aiming line is within tolerance.
 - [ ] On an opponent turn, confirm Auto Play does not release a shot.
