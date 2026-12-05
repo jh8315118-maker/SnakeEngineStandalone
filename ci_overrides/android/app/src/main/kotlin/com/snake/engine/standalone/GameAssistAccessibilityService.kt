@@ -84,14 +84,15 @@ class GameAssistAccessibilityService : AccessibilityService() {
             .apply()
         serviceInfo = serviceInfo.apply {
             eventTypes = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or
-                AccessibilityEvent.TYPE_WINDOWS_CHANGED or
-                AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED or
-                AccessibilityEvent.TYPE_VIEW_SCROLLED
+                AccessibilityEvent.TYPE_WINDOWS_CHANGED
             feedbackType = AccessibilityServiceInfo.FEEDBACK_GENERIC
             notificationTimeout = 200
             flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
         }
         ensureOverlay()
+        // The service can be enabled while a game is already open. Re-scan the
+        // active window once Android has finished binding the accessibility root.
+        handler.postDelayed({ refreshSettings() }, 350L)
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -100,9 +101,11 @@ class GameAssistAccessibilityService : AccessibilityService() {
         foregroundPackage = when {
             rootPackage == gamePackage || rootPackage == carromPackage -> rootPackage
             eventPackage == gamePackage || eventPackage == carromPackage -> eventPackage
-            !rootPackage.isNullOrBlank() -> rootPackage
             eventPackage == packageName && (foregroundPackage == gamePackage || foregroundPackage == carromPackage) ->
                 foregroundPackage
+            rootPackage == packageName && (foregroundPackage == gamePackage || foregroundPackage == carromPackage) ->
+                foregroundPackage
+            !rootPackage.isNullOrBlank() -> rootPackage
             !eventPackage.isNullOrBlank() -> eventPackage
             else -> foregroundPackage
         }
@@ -138,6 +141,10 @@ class GameAssistAccessibilityService : AccessibilityService() {
         handler.removeCallbacks(queuePoll)
         removeControlPanel()
         clearOverlay()
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+            .putBoolean("service_connected", false)
+            .putString("diagnostic_status", "Accessibility service unbound")
+            .apply()
         instance = null
         return super.onUnbind(intent)
     }
