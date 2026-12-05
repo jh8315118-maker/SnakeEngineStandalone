@@ -16,7 +16,7 @@ An independent Android recreation based on the user-provided recovery source and
 
 ## Detection boundary
 
-Background detection identifies when one of the supported Android game packages is foregrounded, even after Snake Engine is left. It requires Usage Access and the Android foreground-service notification. It does not establish that a live match, table, or lobby is active, and it is not an in-game overlay.
+Background detection identifies when one of the supported Android game packages is foregrounded, even after Snake Engine is left. It requires Usage Access and the Android foreground-service notification. That package monitor alone does not establish whether a live match is active. Separately, the user-enabled Live Assist Accessibility service analyzes the visible 8 Ball Pool screen locally and estimates whether a match is active; this visual estimate is not authoritative game-state access and still needs real-device accuracy testing.
 
 ## Trajectory boundary
 
