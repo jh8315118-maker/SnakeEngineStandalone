@@ -1,0 +1,45 @@
+# Snake Engine 2.2.6 — original APK feature audit
+
+This audit is based on static inspection of the user-provided `SE_2.2.6.apk` on 2026-12-05. It separates directly observed APK evidence from interpretation. It is a completeness checklist, not a claim that proprietary internals have been reproduced.
+
+## Directly observed app-level UI labels and assets
+
+| Evidence in the original APK | What it supports | Current standalone status |
+|---|---|---|
+| `Supported Games`, `Game Selection`, `Game` | A supported-game catalog and game-selection UI existed | A launcher/catalog exists for 8 Ball Pool, Carrom Pool, and Soccer Stars; exact original catalog layout and all entries still need comparison |
+| `Settings` | Settings screen existed | Present |
+| `Language`, `Select Language`, `selected_language`, `English`, `Filipino` | Language-selection UI and at least English and Filipino labels were present | Not implemented as a functional language selector yet |
+| `Update`, `Checking For Update`, `New Update`, `Update Now` | An update-check/update-prompt flow existed | Not implemented; original update endpoint/protocol is unknown |
+| `Share`, `Share...` | A share action existed | Not implemented |
+| `assets/discord.svg`, `assets/facebook.svg`, `assets/telegram.svg`, `assets/whatsapp.svg` | These social-brand assets shipped in the APK | Help/support links exist, but the exact original destinations and share behavior need verification |
+| `Device ID:`, `Add Device`, `Shared Devices:`, device-added/removed messages | Device-management UI existed | Intentionally removed with the in-app key/device-locking system, per the user's latest scope |
+| `Subscription`, `Subscription Selection`, `Get Subscription`, `Features:`, subscription error messages | Subscription/feature-entitlement UI existed | Intentionally removed; no in-app account, activation, key, or subscription gate |
+| `Login`, `Login only for sellers`, Facebook login strings | Account/seller login UI existed | Intentionally removed; no seller/admin login |
+| `This game is not Installed`, `This game version is not supported`, `The game you have installed is not OFFCIAL version` | Original app checked game installation and version/official-package compatibility | Current app checks installation/launch package only; exact version/signature compatibility validation is not implemented |
+
+## Important false positives to avoid
+
+The string `Overlay` appears in the Flutter AOT library, but the same binary also contains generic Flutter framework strings such as “An overlay lets widgets float on top of other widget children.” That string alone does **not** prove that the original app exposed a persistent Android overlay feature. Likewise, generic `Canvas.drawLine` and `Path.lineTo` strings are Flutter framework APIs, not proof of a specific shot-tracker algorithm.
+
+The original APK contains a compiled Flutter AOT library (`libapp.so`) and a stripped native library (`libengine.so`). Their presence confirms compiled Dart/native components, but static strings do not reveal the full screen flow, line geometry, match detection, game hooks, or remote update protocol.
+
+## What is not established by this APK inspection
+
+- No reliable app-specific evidence from the original Snake Engine APK strings alone establishes the exact algorithm for live-match detection.
+- The original Snake Engine APK's static strings do not establish an Auto Play or Auto Queue feature or reveal how one would work. Similar class names/assets in other user-supplied engine APKs are evidence about those other apps, not proof of Snake Engine behavior.
+- The exact full supported-game catalog, supported language list, update URL/protocol, share payload, and all feature entitlement names remain to be recovered from the original runtime or trustworthy product documentation.
+- Exact native trajectory physics, cushion behavior, ball/pocket detection, and game-version offsets are not recoverable from the readable strings alone.
+
+## Completion work identified from this audit
+
+1. Compare the complete supported-game list and original home-screen layout against the original APK at runtime.
+2. Implement and test the original language-selection flow once the full supported language list and translations are verified.
+3. Implement a safe update-check flow only after the original update source/protocol or an explicitly chosen standalone release source is established.
+4. Restore the original share action and verify exact social destinations from source/runtime evidence.
+5. Add official-game version/signature compatibility checks only if the supported versions and rules can be verified.
+6. Validate foreground-game detection and any overlay behavior on physical Android devices. Current Usage Access detection only reports the foreground package; it does not identify a live match.
+7. Continue improving the offline trajectory practice model, while clearly distinguishing it from the original proprietary live engine until its behavior can be measured against controlled reference shots.
+
+## Scope exclusions retained by user request
+
+The standalone edition must not reintroduce account login, seller login, subscriptions, activation keys, key conversion/locking, device binding, or licensing gates. APK release signing remains solely for Android package authenticity and update compatibility.
