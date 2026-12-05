@@ -1,0 +1,14 @@
+--- a/test/widget_test.dart
++++ b/test/widget_test.dart
+@@ -220,7 +220,11 @@
+     await tester.pumpWidget(const MaterialApp(home: HomeScreen()));
+     await tester.pumpAndSettle();
+ 
+-    await tester.ensureVisible(find.text('Profile'));
++    await tester.scrollUntilVisible(
++      find.text('Profile'),
++      300,
++      scrollable: find.byType(Scrollable).first,
++    );
+     await tester.tap(find.text('Profile'));
+     await tester.pumpAndSettle();
