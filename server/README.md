@@ -10,6 +10,7 @@ This is the server-authoritative service for one-device activation. The Worker a
 - Expiry is stored as an absolute Unix timestamp from key creation; \`days: 0\` means no expiry.
 - Revocation and expiry are checked server-side. The app stores its installation UUID and entitlement in Android Keystore-backed storage.
 - Keep all three runtime secrets in Cloudflare Worker secrets, never in source control or the Android app.
+- Browser CORS is restricted to the Worker’s own origin; the hosted admin console uses same-origin requests.
 
 ## Deploy from GitHub Actions
 
