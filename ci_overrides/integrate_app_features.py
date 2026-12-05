@@ -161,9 +161,14 @@ settings_navigation_updated = """onPressed: () async {
 if settings_navigation in home:
     home = home.replace(settings_navigation, settings_navigation_updated, 1)
 elif settings_navigation_updated not in home:
-    positions = [m.start() for m in re.finditer(r"SettingsScreen", home)]
-    context = "\\n---\\n".join(home[max(0, p - 500):p + 500] for p in positions)
-    raise SystemExit("Could not safely wire the Settings return refresh. SettingsScreen contexts:\\n" + context)
+    refresh_line = "    setState(() => _showInstalledOnly = PreferencesService.showInstalledOnly);"
+    if refresh_line not in home:
+        raise SystemExit("Could not find the existing _openSettings preference refresh")
+    home = home.replace(
+        refresh_line,
+        refresh_line + "\\n    await _checkInstalledGames();",
+        1,
+    )
 
 home = home.replace("Snake Engine Recovery", "Snake Engine")
 home = home.replace(
@@ -179,9 +184,17 @@ filtered_expression = """...supportedGames
                       .where((game) => !PreferencesService.showInstalledOnly || (_installed[game.id] ?? false))
                       .map((game) => _buildGameCard(game)),"""
 if filtered_expression not in home:
-    if list_expression not in home:
-        raise SystemExit("Could not find the supported-game list expression to wire installed-only filtering")
-    home = home.replace(list_expression, filtered_expression, 1)
+    if list_expression in home:
+        home = home.replace(list_expression, filtered_expression, 1)
+    elif (
+        "final visibleGames = supportedGames.where((game) {" in home
+        and "return !_showInstalledOnly || (_installed[game.id] ?? false);" in home
+    ):
+        # The recovered scaffold already filters the rendered list through
+        # visibleGames and reloads the preference after Settings returns.
+        pass
+    else:
+        raise SystemExit("Could not verify installed-only filtering in the home screen")
 
 home_path.write_text(home)
 
