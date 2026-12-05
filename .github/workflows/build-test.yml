@@ -185,36 +185,7 @@ jobs:
           disable-linux-hw-accel: false
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
           disable-animations: true
-          script: |
-            set -euo pipefail
-            adb wait-for-device
-            for attempt in 1 2 3; do
-              echo "Android emulator smoke-test attempt $attempt of 3"
-              booted=0
-              for wait in $(seq 1 45); do
-                state="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
-                if [[ "$state" == "1" ]]; then
-                  booted=1
-                  break
-                fi
-                sleep 2
-              done
-              if [[ "$booted" -ne 1 ]]; then
-                echo "Emulator did not report boot completion on attempt $attempt"
-                adb devices -l || true
-                adb logcat -d -t 1000 | tail -n 200 || true
-              elif (cd source/SnakeEngineStandalone && ./scripts/device_smoke_test.sh); then
-                exit 0
-              else
-                status=$?
-                echo "Smoke test attempt $attempt failed with exit code $status"
-                adb logcat -d -t 2000 | grep -E 'FATAL EXCEPTION|AndroidRuntime|snake.engine.standalone|flutter' | tail -n 160 || true
-                adb shell am force-stop com.snake.engine.standalone || true
-              fi
-              sleep $((attempt * 5))
-            done
-            echo "Android emulator smoke test failed after three attempts" >&2
-            exit 1
+          script: cd source/SnakeEngineStandalone && ./scripts/device_smoke_test.sh
 
       # The CI keystore is intentionally disposable. No APK is published here.
       # A final user APK must be rebuilt and signed with the persistent release key.
