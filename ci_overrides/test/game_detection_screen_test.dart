@@ -79,7 +79,7 @@ void main() {
     await tester.tap(find.text('Stop background detection'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
-    expect(find.text('Background auto-detection is stopped'), findsOneWidget);
+    expect(find.text('Background auto-detection is disabled'), findsOneWidget);
     expect(find.text('Start background detection'), findsOneWidget);
   });
   testWidgets('a saved disabled setting does not restart monitoring on screen reopen', (tester) async {
@@ -118,6 +118,36 @@ void main() {
     await tester.pump(const Duration(milliseconds: 50));
     expect(started, isFalse);
     expect(find.text('Background auto-detection is disabled'), findsOneWidget);
+  });
+
+  testWidgets('restarts a service that Android stopped while monitoring remains enabled', (tester) async {
+    var enabled = true;
+    var started = false;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'hasUsageAccess') return true;
+      if (call.method == 'isDetectionMonitoringEnabled') return enabled;
+      if (call.method == 'isDetectionMonitoring') return started;
+      if (call.method == 'startDetectionMonitoring') {
+        started = true;
+        return true;
+      }
+      if (call.method == 'getForegroundPackage') return null;
+      return null;
+    });
+
+    await tester.pumpWidget(const MaterialApp(home: GameDetectionScreen()));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(started, isTrue);
+
+    // Simulate Android stopping the service under battery pressure.
+    started = false;
+    await tester.tap(find.byTooltip('Refresh'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(started, isTrue);
+    expect(find.text('Background auto-detection is running'), findsOneWidget);
   });
 
 }
