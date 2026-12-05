@@ -28,3 +28,9 @@ The King MC shader assets establish line/ball rendering concepts; class names in
 - Fixed the installed-only game-list setting so the saved preference filters the actual home-screen catalog instead of being a no-op. A fresh CI build/test run and signed release build are running for this change.
 - Still missing from the source-backed UI inventory: a working language selector, update-check flow, share action, verified original social destinations, and official game version/signature compatibility checks. These must be implemented only after their supported languages, update source, destinations, and version rules are established.
 - Exact original live-match detection and native trajectory behavior remain unverified; foreground package detection is not equivalent to match detection.
+
+## Additional feature gaps from public product descriptions
+
+The public product pages describe 8 Ball Pool aim lines, power indicators, trajectory prediction and Auto Play; Carrom Pool rebound lines, Auto Aim and Safe Mode; and Soccer Stars kick prediction, positioning guides and power control. The current standalone app does not reproduce these as live in-game features. It currently has an offline billiards practice predictor and foreground-package diagnostic only. Public product descriptions are secondary evidence, not proof of every feature in APK 2.2.6. See `docs/ORIGINAL_APK_FEATURE_AUDIT.md`.
+
+No Auto Queue behavior has been verified for Snake Engine 2.2.6. It remains out of scope unless supported by direct evidence from the original app.
