@@ -37,8 +37,17 @@ No Auto Queue behavior has been verified for Snake Engine 2.2.6. It remains out 
 
 ## Latest verified build
 
-The no-key release build at commit `b6bad40ff2607acf4728f77b7b566098a5b283f3` completed successfully in GitHub Actions on 2026-12-05. Flutter analysis and widget tests passed; the APK was built, verified with APK Signature Scheme v2 using the persistent standalone release certificate, installed and launched on an Android 15 emulator, checksummed, and uploaded as artifact `snake-engine-standalone-2.2.6-final-apk`.
+The no-key release at commit `f31815ae2efe067ef4d3185cf654efd16fe05e46` completed successfully in GitHub Actions on 2026-12-05.
 
-APK SHA-256: `806aae160798d3a889bc8e49d56d124286d7ab513ea3fe533bec7fc59b3140a3`.
+- Flutter analysis: passed with no issues.
+- Automated Flutter/widget/math tests: 27 passed.
+- Release APK: built and verified with APK Signature Scheme v2.
+- Release signer: `CN=Snake Engine Standalone, OU=Android Release, O=Independent App Build, C=US`.
+- Release certificate SHA-256: `8a8049cc51c79d1d7a40ba3e9aecc53589ac4cb5bf94672cec19afeb3861aef7`.
+- Android 15 emulator: package `com.snake.engine.standalone` installed and launched successfully.
+- Emulator smoke test: resolves the launcher activity, checks the running process, and records app logs on failure.
+- Release artifact: `snake-engine-standalone-2.2.6-final-apk` (GitHub Actions run `47553479454`).
 
-The emulator test verifies installation and launch only. It does not test every screen, real-game integration, live match detection, or physical-device/OEM behavior. The physical-device checklist remains outstanding.
+APK SHA-256: `d0edc3abb6388a6bd7a38ec78426be1a0fffaa7f11d559d72e9eb25b2b38ab4b`.
+
+The emulator test verifies installation and launch only. It does not test every screen, real-game integration, live-match detection, or physical-device/OEM behavior. The physical-device checklist remains outstanding.
