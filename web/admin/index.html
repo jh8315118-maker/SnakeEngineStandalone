@@ -24,13 +24,14 @@ button{background:#7cf000;color:#07120a;font-weight:800;border:0;margin-top:14px
 </section>
 <section class="panel">
 <h2>Generate activation keys</h2>
-<div class="grid"><div><label>Number of keys</label><input id="count" type="number" min="1" max="100" value="1"></div><div><label>Validity</label><select id="days"><option value="30">30 days</option><option value="90">90 days</option><option value="180">180 days</option><option value="365">1 year</option><option value="0">No expiry</option></select></div></div>
+<div class="grid"><div><label>Number of keys</label><input id="count" type="number" min="1" max="100" value="1"></div><div><label>Validity</label><select id="days"><option value="1">1 day</option><option value="3">3 days</option><option value="7" selected>7 days</option><option value="14">14 days</option><option value="30">30 days</option><option value="60">60 days</option><option value="90">90 days</option><option value="180">180 days</option><option value="365">365 days (1 year)</option><option value="730">730 days (2 years)</option><option value="custom">Custom duration</option><option value="0">No expiry</option></select></div></div><div id="customDaysWrap" hidden><label for="customDays">Custom validity (days)</label><input id="customDays" type="number" min="1" max="3650" value="7"></div>
 <label>Customer note (optional)</label><input id="note" maxlength="100" placeholder="Order or customer reference">
 <button id="generate">Generate key(s)</button><div id="output" aria-live="polite"></div><p id="error"></p>
 </section>
 <section class="panel"><h2>Key management</h2><button id="refresh">Refresh key list</button><div id="keys"></div></section>
 <script>
 const $=id=>document.getElementById(id); let rawKeys=[];
+$('days').onchange=()=>{$('customDaysWrap').hidden=$('days').value!=='custom';};
 async function api(path,method='GET',body){
  const base=$('api').value.trim().replace(/\/$/,'');const token=$('token').value;
  if(!base||!token)throw Error('Enter the API URL and administrator token first.');
@@ -40,7 +41,7 @@ async function api(path,method='GET',body){
 }
 $('generate').onclick=async()=>{
  $('error').textContent='';$('output').textContent='Generating…';
- try{const data=await api('/admin/keys','POST',{count:Number($('count').value),days:Number($('days').value),note:$('note').value.trim()});
+ try{const data=await api('/admin/keys','POST',{count:Number($('count').value),days:$('days').value==='custom'?Number($('customDays').value):Number($('days').value),note:$('note').value.trim()});
  rawKeys=data.keys||[];$('output').innerHTML='';
  rawKeys.forEach(k=>{const p=document.createElement('p');p.className='key';p.textContent=k.key;$('output').append(p);});
  const copy=document.createElement('button');copy.textContent='Copy generated keys';copy.onclick=()=>navigator.clipboard.writeText(rawKeys.map(k=>k.key).join('\n'));$('output').append(copy);
