@@ -432,7 +432,7 @@ widget_tests = replace_widget_test(
 widget_tests = replace_widget_test(
     widget_tests,
     "all Help external links use the expected HTTPS destinations",
-    """testWidgets('Help link labels and destinations remain evidence-backed', (tester) async {
+    """testWidgets('Help external links remain evidence-backed', (tester) async {
     await tester.pumpWidget(const MaterialApp(home: HelpScreen()));
     await tester.pumpAndSettle();
     expect(find.text('snakeengine.com'), findsOneWidget);
