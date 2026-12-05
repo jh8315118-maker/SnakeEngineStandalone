@@ -31,6 +31,7 @@ button{background:#7cf000;color:#07120a;font-weight:800;border:0;margin-top:14px
 <section class="panel"><h2>Key management</h2><button id="refresh">Refresh key list</button><div id="keys"></div></section>
 <script>
 const $=id=>document.getElementById(id); let rawKeys=[];
+if (!$('api').value) $('api').value = window.location.origin;
 $('days').onchange=()=>{$('customDaysWrap').hidden=$('days').value!=='custom';};
 async function api(path,method='GET',body){
  const base=$('api').value.trim().replace(/\/$/,'');const token=$('token').value;
