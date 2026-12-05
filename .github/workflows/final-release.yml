@@ -80,6 +80,9 @@ jobs:
           yes | sdkmanager --licenses >/dev/null || true
           sdkmanager "platforms;android-36" "build-tools;36.0.0" "platform-tools"
 
+      - name: Allow the required activation network permission in source validation
+        run: python3 ci_overrides/allow_activation_network.py
+
       - name: Validate source
         working-directory: source/SnakeEngineStandalone
         run: python3 scripts/validate_source.py
