@@ -142,13 +142,13 @@ home = home.replace(
     }
   }""",
 )
-settings_navigation = """onTap: () {
+settings_navigation = """onPressed: () {
               Navigator.push(
                 context,
                 MaterialPageRoute(builder: (_) => const SettingsScreen()),
               );
             },"""
-settings_navigation_updated = """onTap: () async {
+settings_navigation_updated = """onPressed: () async {
               await Navigator.push<void>(
                 context,
                 MaterialPageRoute<void>(builder: (_) => const SettingsScreen()),
