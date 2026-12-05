@@ -16,6 +16,22 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class LiveVisionSmokeTest {
     @Test
+    fun autoPlayWaitsForMovementAndStableBallPositionsBeforeNextShot() {
+        val gate = BallSettleGate(requiredStableFrames = 3, minimumShotAgeMs = 2200L)
+        gate.markShot(fingerprint = 100L, nowMs = 0L)
+
+        assertFalse(gate.hasSettled(currentFingerprint = 101L, nowMs = 1000L))
+        assertFalse(gate.hasSettled(currentFingerprint = 101L, nowMs = 1800L))
+        assertTrue(gate.hasSettled(currentFingerprint = 101L, nowMs = 2300L))
+        assertFalse(gate.hasSettled(currentFingerprint = 0L, nowMs = 3000L))
+
+        gate.markShot(fingerprint = 101L, nowMs = 3100L)
+        assertFalse(gate.hasSettled(currentFingerprint = 101L, nowMs = 6000L))
+        gate.reset()
+        assertFalse(gate.hasSettled(currentFingerprint = 102L, nowMs = 7000L))
+    }
+
+    @Test
     fun queueLabelMatchingNormalizesSplitAndPunctuatedLabelsButRejectsGenericButtons() {
         assertEquals("find opponent", normalizeQueueLabel("Find\nOpponent!"))
         assertEquals("quick play", normalizeQueueLabel("Quick-Play"))
