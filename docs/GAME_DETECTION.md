@@ -1,50 +1,41 @@
-# Foreground game detection — implementation specification
+# Foreground game detection
 
-## What "the game is open" means
+## Implemented behavior
 
-The standalone app can detect whether a supported game package is the current foreground app (or was most recently resumed) only after the Android user explicitly grants Usage Access. This is the appropriate Android-supported mechanism for a normal third-party app. It does not inspect game memory, inject code, hook the game process, or infer internal game states.
+The Android build includes a clean-room foreground-app detector for the supported package IDs declared in the app manifest:
 
-## Android API and permission
+- \`com.miniclip.eightballpool\` — 8 Ball Pool
+- \`com.miniclip.carrom\` — Carrom Pool
+- \`com.miniclip.soccerstars\` — Soccer Stars
 
-- Declare `android.permission.PACKAGE_USAGE_STATS` in the Android manifest.
-- Explain why access is needed and provide a button that opens `Settings.ACTION_USAGE_ACCESS_SETTINGS`.
-- Check the app-op/usage access grant before querying.
-- Query `UsageStatsManager.queryEvents(now - shortWindow, now)` and inspect the latest `ACTIVITY_RESUMED` / `MOVE_TO_FOREGROUND` and `ACTIVITY_PAUSED` / `MOVE_TO_BACKGROUND` events, with API-level-aware handling.
-- Do not rely on `queryUsageStats` aggregate totals as a real-time foreground signal. Android documents those as aggregated usage intervals.
-- Handle null/empty event streams, locked user, OEM variations, permission revocation, and app process restarts.
-- Poll only while a user-enabled detection feature is active; use a modest interval and stop when disabled. Do not run a persistent background service solely to poll.
+The Game Detection screen asks the user to grant Android Usage Access, opens the system Usage Access settings page, and checks the most recent foreground/background activity events through \`UsageStatsManager.queryEvents\`. The screen refreshes every two seconds while it is open and stops polling when the app is paused or the screen is disposed.
 
-## Supported game catalog
+The Android implementation uses a Flutter MethodChannel in the app's MainActivity. It checks \`AppOpsManager.OPSTR_GET_USAGE_STATS\` before reading usage events. No accessibility service, game-process hook, memory inspection, input automation, or anti-cheat bypass is used.
 
-Keep package IDs in a maintained allowlist with a display name and game-specific feature support. Do not guess package IDs from app labels. The user should be able to select which installed supported game to watch. Package visibility and Android version restrictions must be handled explicitly.
+## What the status means
 
-## UI state
+The detector can identify a supported app package from Android activity events. It cannot determine whether the user is inside a live match, table, lobby, or game session. A package being foregrounded is not proof of a match being active.
 
-Expose four honest states:
-1. Usage access required.
-2. Waiting for a supported game.
-3. Supported game is foreground.
-4. Detection unavailable (permission removed, unsupported Android behavior, or no supported package configured).
+This is a foreground-detection diagnostic screen, not a persistent background monitor. While Snake Engine itself is on screen, Android reports Snake Engine as the foreground app. The current build does not run a background polling service or an always-on overlay. Therefore it does not claim to keep showing a live game status while the user is actively playing another full-screen app.
 
-When a supported game leaves foreground, stop showing its active state immediately on the next reliable event/check. Never claim "in match", "at table", or "in game session" based solely on foreground detection.
+## Permission and platform behavior
 
-## Boundary: what this does not reproduce
+- \`android.permission.PACKAGE_USAGE_STATS\` is a special app-op permission. The user grants it in Android Settings; it is not a normal runtime permission dialog.
+- Usage event history may be unavailable while the user profile is locked, after permission revocation, or on some OEM-modified builds.
+- The implementation replays the latest \`ACTIVITY_RESUMED\` / \`MOVE_TO_FOREGROUND\` and \`ACTIVITY_PAUSED\` / \`MOVE_TO_BACKGROUND\` events from a 24-hour query window.
+- Polling runs only while the Game Detection screen is open. It stops when the app is paused or the screen is disposed.
+- The supported-game allowlist is currently fixed in the app; there is no user-editable game catalog.
 
-The original Snake Engine's exact proprietary detection logic cannot be derived from its APK name or from unrelated engines' class names. Static inspection can reveal package strings and API usage, but exact runtime behavior requires its source or a controlled test build and instrumentation. This clean-room implementation intentionally provides foreground-app detection only. It does not use accessibility to read game UI, process-memory inspection, anti-cheat evasion, or game input automation.
+## Verification still required
 
-## Test plan
+The Android CI build must compile the Kotlin bridge and Dart screen, pass Flutter analysis and widget tests, and pass emulator install/launch smoke checks. Those checks do not replace physical-device validation. On a real device, grant Usage Access, launch each supported game, return to Snake Engine, revoke permission, and repeat on the Android versions and OEM devices the release will support.
 
-- Permission absent: show setup state, no crash.
-- Permission granted, home screen foreground: waiting state.
-- Supported game foreground: show correct game name.
-- Switch back to standalone app: clear active-game state.
-- Switch to unsupported app: waiting state.
-- Revoke Usage Access while running: recover to setup state.
-- Test Android 10, 11, 13, 14, 15/16 and representative OEM battery/background behavior.
-- Confirm polling stops when the feature is switched off.
+## Why exact Snake Engine behavior is not claimed
+
+The original reference APK contains compiled Dart/native code, not the original Flutter/native source. Static inspection cannot establish its complete runtime detection algorithm or determine how it distinguishes a live match from a lobby. Exact proprietary match-detection behavior cannot be reconstructed from package names, strings, or unrelated APK class names. This project implements only the documented Android foreground-app capability and states its limits honestly.
 
 ## Official Android references
 
-- UsageStatsManager and event queries: https://developer.android.com/reference/android/app/usage/UsageStatsManager
+- UsageStatsManager event queries: https://developer.android.com/reference/android/app/usage/UsageStatsManager
 - UsageStats foreground duration: https://developer.android.com/reference/android/app/usage/UsageStats
 - PACKAGE_USAGE_STATS permission: https://developer.android.com/reference/android/Manifest.permission#PACKAGE_USAGE_STATS
