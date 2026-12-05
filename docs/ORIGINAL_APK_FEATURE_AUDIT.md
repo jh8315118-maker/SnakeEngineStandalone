@@ -64,3 +64,9 @@ The public pages do not establish Auto Queue behavior. Do not add an Auto Queue 
 The APK manifest declares a helper daemon, multiple proxy/transparent activities and services, and a VPN service. The native `libengine.so` dynamic imports include `process_vm_readv`, `mmap`, `mprotect`, `dlsym`, `dl_iterate_phdr`, and low-level process/thread functions. These are concrete signs that the original package includes native process/system integration beyond a simple Flutter launcher. They do not, by themselves, reveal which target process is inspected, what data is read, or the exact purpose of each helper component.
 
 The manifest does not declare `SYSTEM_ALERT_WINDOW`; therefore, do not assume a conventional Android draw-over-other-apps permission is how version 2.2.6 presents its UI. The proxy activities and native library require runtime investigation to understand. The standalone project intentionally does not copy the original VPN/proxy/daemon architecture or broad unrelated permissions.
+
+## Version 2.2.6 release-note evidence
+
+A Snake Engine Telegram release post for version 2.2.6 says the release added support for the latest 8 Ball Pool version, fixed Carrom Pool and Facebook login issues, improved stability/compatibility, and added a secondary Facebook login method. The post does not specify the exact supported game build numbers or clearly explain whether the Facebook method is an in-app account flow or a game-login handoff. Do not recreate an account/seller login or guess at the Facebook flow; verify it from the original app at runtime first.
+
+Source: [Snake Engine Telegram channel — version 2.2.6 release post](https://t.me/s/SnakeEngine). This is release-note evidence, not implementation documentation.
