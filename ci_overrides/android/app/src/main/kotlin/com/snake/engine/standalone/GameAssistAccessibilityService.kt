@@ -297,7 +297,7 @@ class GameAssistAccessibilityService : AccessibilityService() {
                     PointF((table.left + table.right) / 2f, table.bottom - th * .012f),
                     PointF(table.right - tw * .012f, table.bottom - th * .025f)
                 )
-                val pocketScores = pocketCenters.map { darkFraction(px, w, h, it, max(3, tw * .018f).toInt()) }
+                val pocketScores = pocketCenters.map { darkFraction(px, w, h, it, max(3f, tw * .018f).toInt()) }
                 val pocketCount = pocketScores.count { it >= .22f }
                 val cueFound = cue != null
                 val hasObjects = objects.isNotEmpty()
