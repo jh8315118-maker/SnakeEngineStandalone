@@ -1,20 +1,24 @@
-# Standalone rebuild roadmap
+# Standalone rebuild status
 
 This is an independent implementation informed by static inspection of user-supplied APKs. It is not a recovered copy of proprietary Snake Engine source.
 
-## Work areas
+## Implemented in the current build source
 
-1. **App shell** — restore a coherent home/game-selection/profile/settings/help layout using the recovered assets and independently authored widgets.
-2. **Licensing** — one-device server-authoritative keys with browser-based administration; see `LICENSING_AND_DEVICE_BINDING.md`.
-3. **Trajectory engine** — clean-room 2D table geometry, ball collision model, cushion rebounds, spin approximation, target-ball/ghost-ball visualization, configurable line styles.
-4. **Overlay integration** — only through documented/consented Android APIs and user-controlled practice workflows; no process-memory hooks or bypassing game protections.
-5. **Game support** — 8 Ball Pool first, then Carrom Pool and Soccer Stars as separate physics/rules modules. Do not assume one game's geometry applies to another.
-6. **Quality** — deterministic unit tests, device smoke tests, release signing, accessibility, and documented limitations.
+1. **App shell** — recovered Flutter dashboard, supported-game list, local settings, device information, help/support screens, and game launch/store handoff.
+2. **One-device licensing** — server-authoritative key creation, 1/3/7-day and custom expiry support, no-expiry keys, first-installation binding, activation validation, admin revoke, and device reset. The Worker and browser admin page are source-complete but still require a Cloudflare D1 database, secrets, and deployment.
+3. **Foreground game detection** — Android Usage Access permission flow and a MethodChannel bridge that reads foreground/background activity events for the supported package allowlist. This detects the foreground app only; it does not establish whether a live match/table is active.
+4. **Trajectory preview** — clean-room rectangular-table ray tracing with ball-radius inset and cushion reflections, plus an offline practice screen for angle, origin, power preview, and rebound count.
+5. **Quality pipeline** — Flutter analysis, widget tests, Android release build, signature verification, and emulator install/launch checks through GitHub Actions.
 
-## Current concrete implementation
+## Known incomplete or unavailable behavior
 
-`lib/engine/trajectory.dart` now contains a dependency-free rectangular-table ray tracer with ball-radius inset and cushion reflections. `test/trajectory_test.dart` covers straight paths, a side rebound, and invalid direction. This is a foundation for a local practice visualizer, not a complete pool solver and not a live-game automation bot.
+- The trajectory preview does not yet model ball-to-ball collision, pockets, spin, throw, or game-specific table rules.
+- Foreground detection is not an always-on monitor; the current build does not use a background polling service or an overlay. A screen in Snake Engine cannot remain visible over a full-screen game, so this is not equivalent to the original engine's live in-game detection.
+- Exact live-match detection cannot be recovered from the reference APK's compiled/stripped Flutter and native libraries without original source or a controlled instrumented reference build.
+- Proprietary game-process hooks, memory reading/injection, anti-cheat bypass, and automatic competitive gameplay are not part of this independent build.
+- The licensing service is not live until the Cloudflare D1 database ID, Worker secrets, deployment, and HTTPS endpoint are configured. The app must be given that endpoint before activation can succeed.
+- Emulator checks do not replace real-device tests for Usage Access, supported game package IDs, OEM behavior, and overlay/lifecycle behavior.
 
 ## Forensic evidence boundaries
 
-See `recovered_reference/THIRD_PARTY_APK_FORENSIC_AUDIT.md`. The King MC shader assets establish line/ball rendering concepts; the class names in King MC and AKLoader establish that rebound and auto-queue components exist, but do not disclose their full implementation. Ninja's endpoint strings do not provide API schemas or server behavior. No credentials or private service calls are included.
+The King MC shader assets establish line/ball rendering concepts; class names in King MC and AKLoader establish that rebound and auto-queue components exist, but do not disclose their full implementation. Ninja's endpoint strings do not provide API schemas or server behavior. Static APK inspection does not prove runtime semantics. No proprietary source, credentials, or private service calls are copied into this project.
