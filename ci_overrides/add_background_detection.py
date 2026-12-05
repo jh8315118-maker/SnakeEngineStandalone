@@ -207,3 +207,24 @@ declaration = '''        <service
 if 'android:name=".GameDetectionService"' not in manifest:
     manifest = manifest.replace("    </application>", declaration + "    </application>", 1)
 manifest_path.write_text(manifest)
+
+# Keep the package version validator and Android upgrade metadata in sync.
+# The source ZIP's validator is intentionally strict about the standalone release.
+gradle_path = project / "android/app/build.gradle"
+gradle_source = gradle_path.read_text()
+if "versionCode = 3" in gradle_source:
+    gradle_source = gradle_source.replace("versionCode = 3", "versionCode = 4", 1)
+elif "versionCode = 4" not in gradle_source:
+    raise SystemExit("Could not locate the expected Android versionCode")
+gradle_path.write_text(gradle_source)
+
+validator_path = project / "scripts/validate_source.py"
+validator_source = validator_path.read_text()
+if "version: 2.2.6+3" in validator_source:
+    validator_source = validator_source.replace("version: 2.2.6+3", "version: 2.2.6+4", 1)
+if '"versionCode = 3"' in validator_source:
+    validator_source = validator_source.replace('"versionCode = 3"', '"versionCode = 4"', 1)
+if "version: 2.2.6+4" not in validator_source or '"versionCode = 4"' not in validator_source:
+    raise SystemExit("Could not update standalone source validator for version 2.2.6+4")
+validator_path.write_text(validator_source)
+
