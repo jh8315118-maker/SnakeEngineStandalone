@@ -58,6 +58,7 @@ jobs:
           install -D ci_overrides/lib/widgets/license_gate.dart source/SnakeEngineStandalone/lib/widgets/license_gate.dart
           install -D ci_overrides/lib/engine/trajectory.dart source/SnakeEngineStandalone/lib/engine/trajectory.dart
           install -D ci_overrides/lib/screens/practice_trajectory_screen.dart source/SnakeEngineStandalone/lib/screens/practice_trajectory_screen.dart
+          install -D ci_overrides/lib/screens/game_detection_screen.dart source/SnakeEngineStandalone/lib/screens/game_detection_screen.dart
           install -D ci_overrides/test/trajectory_test.dart source/SnakeEngineStandalone/test/trajectory_test.dart
           python3 ci_overrides/integrate_activation.py
           install -D ci_overrides/android/app/src/main/AndroidManifest.xml source/SnakeEngineStandalone/android/app/src/main/AndroidManifest.xml
