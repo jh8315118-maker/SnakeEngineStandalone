@@ -252,8 +252,13 @@ if '"openLiveAssistSettings"' not in activity:
                         if (value == null) {
                             result.error("INVALID_ARGUMENT", "value must be a boolean", null)
                         } else {
-                            getSharedPreferences("game_assist", Context.MODE_PRIVATE)
-                                .edit().putBoolean("enabled", value).apply()
+                            val prefs = getSharedPreferences("game_assist", Context.MODE_PRIVATE)
+                            prefs.edit()
+                                .putBoolean("enabled", value)
+                                .apply()
+                            if (!value) {
+                                prefs.edit().putBoolean("auto_play_enabled", false).apply()
+                            }
                             GameAssistAccessibilityService.instance?.refreshSettings()
                             result.success(true)
                         }
