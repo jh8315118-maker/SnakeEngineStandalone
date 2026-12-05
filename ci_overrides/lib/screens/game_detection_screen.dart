@@ -19,6 +19,10 @@ class _GameDetectionScreenState extends State<GameDetectionScreen> with WidgetsB
   bool _hasAccess = false, _loading = true, _busy = false;
   bool _monitoring = false, _monitorEnabled = true, _monitorActionBusy = false;
   bool _assistServiceEnabled = false, _assistEnabled = false, _assistBusy = false;
+  bool _matchDetected = false, _autoPlayEnabled = false, _autoQueueEnabled = false;
+  double _matchConfidence = 0, _autoPlayPower = 48;
+  String _matchStatus = 'Waiting for 8 Ball Pool';
+  String _autoPlayStatus = 'Disabled', _autoQueueStatus = 'Disabled';
   String? _foregroundPackage, _error;
 
   @override
@@ -49,7 +53,10 @@ class _GameDetectionScreenState extends State<GameDetectionScreen> with WidgetsB
     }
   }
 
-  void _startPolling() => _poller ??= Timer.periodic(const Duration(seconds: 2), (_) => _refresh());
+  void _startPolling() => _poller ??= Timer.periodic(const Duration(seconds: 2), (_) {
+    _refresh();
+    _refreshAssistStatus();
+  });
 
   Future<void> _refresh() async {
     if (_busy) return;
@@ -138,11 +145,27 @@ class _GameDetectionScreenState extends State<GameDetectionScreen> with WidgetsB
       final results = await Future.wait<Object?>([
         _channel.invokeMethod<bool>('isLiveAssistServiceEnabled'),
         _channel.invokeMethod<bool>('isLiveAssistEnabled'),
+        _channel.invokeMethod<bool>('isLiveMatchDetected'),
+        _channel.invokeMethod<String>('getLiveMatchStatus'),
+        _channel.invokeMethod<double>('getLiveMatchConfidence'),
+        _channel.invokeMethod<bool>('isAutoPlayEnabled'),
+        _channel.invokeMethod<bool>('isAutoQueueEnabled'),
+        _channel.invokeMethod<int>('getAutoPlayPower'),
+        _channel.invokeMethod<String>('getAutoPlayStatus'),
+        _channel.invokeMethod<String>('getAutoQueueStatus'),
       ]);
       if (mounted) {
         setState(() {
           _assistServiceEnabled = results[0] as bool? ?? false;
           _assistEnabled = results[1] as bool? ?? false;
+          _matchDetected = results[2] as bool? ?? false;
+          _matchStatus = results[3] as String? ?? 'Waiting for 8 Ball Pool';
+          _matchConfidence = results[4] as double? ?? 0;
+          _autoPlayEnabled = results[5] as bool? ?? false;
+          _autoQueueEnabled = results[6] as bool? ?? false;
+          _autoPlayPower = (results[7] as int? ?? 48).toDouble();
+          _autoPlayStatus = results[8] as String? ?? 'Disabled';
+          _autoQueueStatus = results[9] as String? ?? 'Disabled';
         });
       }
     } catch (_) {
@@ -178,6 +201,42 @@ class _GameDetectionScreenState extends State<GameDetectionScreen> with WidgetsB
       if (mounted) setState(() => _error = e.message ?? 'Could not change Live Assist state.');
     } finally {
       if (mounted) setState(() => _assistBusy = false);
+    }
+  }
+
+  Future<void> _setAutoPlayEnabled(bool value) async {
+    if (!_assistServiceEnabled) {
+      await _openAssistAccessibilitySettings();
+      return;
+    }
+    if (value && !_assistEnabled) await _setAssistEnabled(true);
+    try {
+      await _channel.invokeMethod<bool>('setAutoPlayEnabled', {'value': value});
+      await _refreshAssistStatus();
+    } on PlatformException catch (e) {
+      if (mounted) setState(() => _error = e.message ?? 'Could not change Auto Play.');
+    }
+  }
+
+  Future<void> _setAutoQueueEnabled(bool value) async {
+    if (!_assistServiceEnabled) {
+      await _openAssistAccessibilitySettings();
+      return;
+    }
+    try {
+      await _channel.invokeMethod<bool>('setAutoQueueEnabled', {'value': value});
+      await _refreshAssistStatus();
+    } on PlatformException catch (e) {
+      if (mounted) setState(() => _error = e.message ?? 'Could not change Auto Queue.');
+    }
+  }
+
+  Future<void> _setAutoPlayPower(double value) async {
+    setState(() => _autoPlayPower = value);
+    try {
+      await _channel.invokeMethod<bool>('setAutoPlayPower', {'value': value.round()});
+    } on PlatformException catch (e) {
+      if (mounted) setState(() => _error = e.message ?? 'Could not save Auto Play power.');
     }
   }
 
@@ -264,7 +323,7 @@ class _GameDetectionScreenState extends State<GameDetectionScreen> with WidgetsB
                     style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 0.7)),
                   const SizedBox(height: 8),
                   const Text(
-                    'Experimental 8 Ball Pool screen analysis. When enabled, Snake Engine reads the visible game window locally and draws estimated cue and object-ball paths. It does not send taps or control the game.',
+                    'Local screen analysis detects the 8 Ball Pool table, cue ball, object balls, and pockets. It draws a best-shot guide when no live aiming line is visible. Auto Play can release a shot only when a match and your active aiming line are both detected.',
                     style: TextStyle(color: Colors.white70, fontSize: 12, height: 1.4)),
                   const SizedBox(height: 8),
                   if (!_assistServiceEnabled) ...[
@@ -284,14 +343,63 @@ class _GameDetectionScreenState extends State<GameDetectionScreen> with WidgetsB
                       subtitle: Text(_assistBusy ? 'Updating…' :
                         (_assistEnabled ? 'Enabled — 8 Ball Pool only' : 'Disabled')),
                     ),
+                  const Divider(height: 20),
+                  Row(
+                    children: [
+                      Icon(_matchDetected ? Icons.check_circle : Icons.search,
+                        color: _matchDetected ? const Color(0xFF9BEA55) : Colors.white54, size: 18),
+                      const SizedBox(width: 8),
+                      Expanded(child: Text(_matchStatus,
+                        style: const TextStyle(color: Colors.white70, fontSize: 12))),
+                    ],
+                  ),
+                  if (_matchDetected) ...[
+                    const SizedBox(height: 5),
+                    Text('Detection confidence: ${(_matchConfidence * 100).round()}%',
+                      style: const TextStyle(color: Colors.white54, fontSize: 11)),
+                  ],
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    value: _autoPlayEnabled,
+                    onChanged: _setAutoPlayEnabled,
+                    title: const Text('Auto Play'),
+                    subtitle: Text(_autoPlayEnabled
+                      ? _autoPlayStatus
+                      : 'Fires the current aim line when a live match is recognized'),
+                  ),
+                  if (_autoPlayEnabled) ...[
+                    Padding(
+                      padding: const EdgeInsets.only(left: 16, right: 8, top: 4),
+                      child: Row(children: [
+                        const Expanded(child: Text('Shot power')),
+                        Text('${_autoPlayPower.round()}%',
+                          style: const TextStyle(color: Color(0xFF9BEA55))),
+                      ]),
+                    ),
+                    Slider(
+                      value: _autoPlayPower.clamp(15, 85),
+                      min: 15,
+                      max: 85,
+                      divisions: 14,
+                      onChanged: _setAutoPlayPower,
+                    ),
+                  ],
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    value: _autoQueueEnabled,
+                    onChanged: _setAutoQueueEnabled,
+                    title: const Text('Auto Queue'),
+                    subtitle: Text(_autoQueueEnabled
+                      ? _autoQueueStatus
+                      : 'Automatically taps detected Play, Join, and Find Match buttons in 8 Ball Pool or Carrom Pool'),
+                  ),
                 ],
               ),
             ),
           ),
           const SizedBox(height: 12),
           const Text(
-            'This detects the foreground game app package. It does not identify whether you are inside a live match, '
-            'read game memory, draw trajectory lines over the game, or control gameplay.',
+            'Auto Play fires the visible aim line at the selected power; it does not yet select a legal target, adjust spin, or choose a new aim automatically. Auto Queue taps accessible Play, Join, and Find Match controls. It never purchases coins or selects a paid table on your behalf.',
             style: TextStyle(color: Colors.white60, fontSize: 12, height: 1.45)),
         ],
       ),
