@@ -54,7 +54,10 @@ class GameAssistAccessibilityService : AccessibilityService() {
 
     private val queuePoll = object : Runnable {
         override fun run() {
-            if (!autoQueueEnabled() || (foregroundPackage != gamePackage && foregroundPackage != carromPackage)) return
+            if (!autoQueueEnabled() || (foregroundPackage != gamePackage && foregroundPackage != carromPackage)) {
+                lastQueueSignature = null
+                return
+            }
             attemptAutoQueue()
             if (!capturing) capture()
             handler.postDelayed(this, 1800L)
@@ -91,6 +94,10 @@ class GameAssistAccessibilityService : AccessibilityService() {
         handler.removeCallbacks(queuePoll)
         if (autoQueueEnabled() && (foregroundPackage == gamePackage || foregroundPackage == carromPackage)) {
             handler.postDelayed(queuePoll, 450L)
+        } else {
+            // A user disable or departure from the supported game ends the
+            // previous queue-screen session; a later re-enable may act again.
+            lastQueueSignature = null
         }
     }
 
