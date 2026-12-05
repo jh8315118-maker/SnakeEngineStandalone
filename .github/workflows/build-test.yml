@@ -31,6 +31,7 @@ jobs:
           install -D ci_overrides/pubspec.yaml source/SnakeEngineStandalone/pubspec.yaml
           install -D ci_overrides/lib/screens/help_screen.dart source/SnakeEngineStandalone/lib/screens/help_screen.dart
           install -D ci_overrides/lib/screens/settings_screen.dart source/SnakeEngineStandalone/lib/screens/settings_screen.dart
+          patch -p1 -d source/SnakeEngineStandalone < ci_overrides/test_widget_test.patch
           chmod +x source/SnakeEngineStandalone/android/gradlew
           chmod +x source/SnakeEngineStandalone/scripts/*.sh
 
