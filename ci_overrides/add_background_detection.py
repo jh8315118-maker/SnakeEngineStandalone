@@ -411,18 +411,24 @@ if ocr_dependency not in gradle_source:
     else:
         raise SystemExit("Could not add bundled on-device ML Kit text recognition dependency")
 if "versionCode = 3" in gradle_source:
-    gradle_source = gradle_source.replace("versionCode = 3", "versionCode = 4", 1)
-elif "versionCode = 4" not in gradle_source:
+    gradle_source = gradle_source.replace("versionCode = 3", "versionCode = 5", 1)
+elif "versionCode = 4" in gradle_source:
+    gradle_source = gradle_source.replace("versionCode = 4", "versionCode = 5", 1)
+elif "versionCode = 5" not in gradle_source:
     raise SystemExit("Could not locate the expected Android versionCode")
 gradle_path.write_text(gradle_source)
 
 validator_path = project / "scripts/validate_source.py"
 validator_source = validator_path.read_text()
 if "version: 2.2.6+3" in validator_source:
-    validator_source = validator_source.replace("version: 2.2.6+3", "version: 2.2.6+4", 1)
+    validator_source = validator_source.replace("version: 2.2.6+3", "version: 2.2.6+5", 1)
+elif "version: 2.2.6+4" in validator_source:
+    validator_source = validator_source.replace("version: 2.2.6+4", "version: 2.2.6+5", 1)
 if '"versionCode = 3"' in validator_source:
-    validator_source = validator_source.replace('"versionCode = 3"', '"versionCode = 4"', 1)
-if "version: 2.2.6+4" not in validator_source or '"versionCode = 4"' not in validator_source:
-    raise SystemExit("Could not update standalone source validator for version 2.2.6+4")
+    validator_source = validator_source.replace('"versionCode = 3"', '"versionCode = 5"', 1)
+elif '"versionCode = 4"' in validator_source:
+    validator_source = validator_source.replace('"versionCode = 4"', '"versionCode = 5"', 1)
+if "version: 2.2.6+5" not in validator_source or '"versionCode = 5"' not in validator_source:
+    raise SystemExit("Could not update standalone source validator for version 2.2.6+5")
 validator_path.write_text(validator_source)
 
