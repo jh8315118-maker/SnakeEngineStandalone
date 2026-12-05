@@ -7,6 +7,8 @@ on:
       - main
     paths:
       - ".github/workflows/final-release.yml"
+      - "ci_overrides/**"
+      - "SnakeEngineStandalone_PublicSource.zip"
 
 permissions:
   contents: read
