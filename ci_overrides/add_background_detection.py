@@ -356,6 +356,22 @@ strings_path.write_text(strings)
 # The source ZIP's validator is intentionally strict about the standalone release.
 gradle_path = project / "android/app/build.gradle"
 gradle_source = gradle_path.read_text()
+ocr_dependency = 'implementation "com.google.mlkit:text-recognition:16.0.1"'
+if ocr_dependency not in gradle_source:
+    if "dependencies {}" in gradle_source:
+        gradle_source = gradle_source.replace(
+            "dependencies {}",
+            "dependencies {\\n    " + ocr_dependency + "\\n}",
+            1,
+        )
+    elif "dependencies {" in gradle_source:
+        gradle_source = gradle_source.replace(
+            "dependencies {",
+            "dependencies {\\n    " + ocr_dependency,
+            1,
+        )
+    else:
+        raise SystemExit("Could not add bundled on-device ML Kit text recognition dependency")
 if "versionCode = 3" in gradle_source:
     gradle_source = gradle_source.replace("versionCode = 3", "versionCode = 4", 1)
 elif "versionCode = 4" not in gradle_source:
