@@ -249,7 +249,7 @@ class GameAssistAccessibilityService : AccessibilityService() {
      * conservative: a false positive pauses AutoQueue rather than spending currency.
      */
     private fun hasNearbyPaymentContext(lines: List<ScreenText>, button: Rect): Boolean {
-        val paymentPattern = Regex("""\\b(coins?|cash|entry\\s+fee|fee|buy|purchase|paid)\\b|[$€£]""")
+        val paymentPattern = Regex("""\b(coins?|cash|entry\s+fee|fee|buy|purchase|paid)\b|[$€£]""")
         val radius = max(240, max(button.width(), button.height()) * 6)
         return lines.any { line ->
             val label = line.text.lowercase(Locale.US)
