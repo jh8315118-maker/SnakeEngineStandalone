@@ -108,7 +108,7 @@ class GameAssistAccessibilityService : AccessibilityService() {
     }
 
     private fun clearOverlay() {
-        overlay?.post { overlay?.show(emptyList(), null) }
+        overlay?.post { overlay?.show(emptyList(), null, null) }
     }
 
     private fun capture() {
@@ -157,9 +157,24 @@ class GameAssistAccessibilityService : AccessibilityService() {
         handler.post {
             capturing = false
             if (enabled() && foregroundPackage == gamePackage) {
-                overlay?.show(frame?.paths ?: emptyList(), frame?.cue)
+                val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+                prefs.edit()
+                    .putBoolean("match_detected", frame?.matchDetected == true)
+                    .putFloat("match_confidence", frame?.confidence ?: 0f)
+                    .putString("match_status", frame?.status ?: "Scanning 8 Ball Pool screen")
+                    .putInt("match_ball_count", frame?.ballCount ?: 0)
+                    .putBoolean("aim_line_detected", frame?.hasAimGuide == true)
+                    .apply()
+                overlay?.show(frame?.paths ?: emptyList(), frame?.cue, frame?.status)
                 schedule()
             } else {
+                getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                    .putBoolean("match_detected", false)
+                    .putFloat("match_confidence", 0f)
+                    .putString("match_status", "8 Ball Pool is not foreground")
+                    .putInt("match_ball_count", 0)
+                    .putBoolean("aim_line_detected", false)
+                    .apply()
                 clearOverlay()
             }
         }
@@ -170,11 +185,26 @@ class GameAssistAccessibilityService : AccessibilityService() {
         if (enabled() && foregroundPackage == gamePackage) handler.postDelayed(poll, delay)
     }
 
-    private data class Frame(val paths: List<List<PointF>>, val cue: PointF)
+    private data class Frame(
+        val paths: List<List<PointF>>,
+        val cue: PointF?,
+        val matchDetected: Boolean,
+        val confidence: Float,
+        val status: String,
+        val ballCount: Int,
+        val hasAimGuide: Boolean
+    )
 
     private class AssistOverlay(context: android.content.Context) : View(context) {
         private var paths: List<List<PointF>> = emptyList()
         private var cue: PointF? = null
+        private var caption: String? = null
+        private val label = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            textSize = 13f
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
+            setShadowLayer(4f, 1f, 1f, Color.BLACK)
+        }
         private val primary = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.rgb(173, 255, 66)
             strokeWidth = 3.5f
@@ -188,9 +218,10 @@ class GameAssistAccessibilityService : AccessibilityService() {
             strokeCap = Paint.Cap.ROUND
         }
 
-        fun show(value: List<List<PointF>>, cuePoint: PointF?) {
+        fun show(value: List<List<PointF>>, cuePoint: PointF?, status: String?) {
             paths = value
             cue = cuePoint
+            caption = status
             invalidate()
         }
 
@@ -205,6 +236,9 @@ class GameAssistAccessibilityService : AccessibilityService() {
                 canvas.drawPath(path, if (index == 0) primary else secondary)
             }
             cue?.let { canvas.drawCircle(it.x, it.y, 9f, secondary) }
+            caption?.takeIf { it.contains("detected") }?.let {
+                canvas.drawText("MATCH DETECTED", 18f, 32f, label)
+            }
         }
     }
 
@@ -252,19 +286,149 @@ class GameAssistAccessibilityService : AccessibilityService() {
                 }
                 val blobs = findBlobs(mask, px, w, h, left, top, right, bottom, tw)
                 val cue = blobs.filter { it.brightness > 145 && it.chroma < 115 }
-                    .maxByOrNull { it.brightness - it.chroma * .55 } ?: return null
-                val direction = aimDirection(px, w, h, table, cue, blobs) ?: return null
-                val paths = predict(cue, blobs.filter { it !== cue }, direction, table)
-                if (paths.isEmpty()) return null
+                    .maxByOrNull { it.brightness - it.chroma * .55 }
+                val objects = if (cue == null) emptyList() else blobs.filter { it !== cue }
+
+                val pocketCenters = listOf(
+                    PointF(table.left + tw * .012f, table.top + th * .025f),
+                    PointF((table.left + table.right) / 2f, table.top + th * .012f),
+                    PointF(table.right - tw * .012f, table.top + th * .025f),
+                    PointF(table.left + tw * .012f, table.bottom - th * .025f),
+                    PointF((table.left + table.right) / 2f, table.bottom - th * .012f),
+                    PointF(table.right - tw * .012f, table.bottom - th * .025f)
+                )
+                val pocketScores = pocketCenters.map { darkFraction(px, w, h, it, max(3, tw * .018f).toInt()) }
+                val pocketCount = pocketScores.count { it >= .22f }
+                val cueFound = cue != null
+                val hasObjects = objects.isNotEmpty()
+                // A true table match needs the six-pocket geometry plus a cue ball and
+                // at least one object ball. Dense racks can corroborate partially hidden pockets.
+                val matchDetected = cueFound && hasObjects && (pocketCount >= 4 || blobs.size >= 7)
+                val confidence = (
+                    (pocketCount / 6f) * .58f +
+                    (if (cueFound) .18f else 0f) +
+                    (min(objects.size, 8) / 8f) * .16f +
+                    min(1f, table.area / (w * h * .28f)) * .08f
+                ).coerceIn(0f, 1f)
+
+                val direction = if (cue != null) aimDirection(px, w, h, table, cue, blobs) else null
+                val paths = if (cue != null && objects.isNotEmpty()) {
+                    if (direction != null) predict(cue, objects, direction, table)
+                    else bestShot(cue, objects, table)
+                } else emptyList()
+
+                val status = when {
+                    !matchDetected -> "Pool table not confirmed"
+                    direction != null -> "8 Ball Pool match detected · live aim line found"
+                    paths.isNotEmpty() -> "8 Ball Pool match detected · best-shot guide"
+                    else -> "8 Ball Pool match detected · waiting for a clear shot"
+                }
                 val sx = source.width.toFloat() / w
                 val sy = source.height.toFloat() / h
                 val translated = paths.map { path ->
                     path.map { PointF(it.x * sx + offsetX, it.y * sy + offsetY) }
                 }
-                return Frame(translated, PointF(cue.x * sx + offsetX, cue.y * sy + offsetY))
+                val translatedCue = cue?.let { PointF(it.x * sx + offsetX, it.y * sy + offsetY) }
+                return Frame(
+                    translated,
+                    translatedCue,
+                    matchDetected,
+                    confidence,
+                    status,
+                    blobs.size,
+                    direction != null
+                )
             } finally {
                 if (bmp !== source) bmp.recycle()
             }
+        }
+
+        private fun darkFraction(px: IntArray, w: Int, h: Int, center: PointF, radius: Int): Float {
+            val cx = center.x.toInt()
+            val cy = center.y.toInt()
+            var tested = 0
+            var dark = 0
+            val rr = radius * radius
+            for (y in (cy - radius).coerceAtLeast(0)..(cy + radius).coerceAtMost(h - 1)) {
+                for (x in (cx - radius).coerceAtLeast(0)..(cx + radius).coerceAtMost(w - 1)) {
+                    val dx = x - cx
+                    val dy = y - cy
+                    if (dx * dx + dy * dy > rr) continue
+                    val c = px[y * w + x]
+                    val luminance = (Color.red(c) * .30f + Color.green(c) * .59f + Color.blue(c) * .11f)
+                    tested++
+                    if (luminance < 72f) dark++
+                }
+            }
+            return if (tested == 0) 0f else dark.toFloat() / tested
+        }
+
+        private fun bestShot(cue: Blob, objects: List<Blob>, board: Bounds): List<List<PointF>> {
+            val insetX = max(4f, (board.right - board.left) * .018f)
+            val insetY = max(4f, (board.bottom - board.top) * .035f)
+            val pockets = listOf(
+                PointF(board.left + insetX, board.top + insetY),
+                PointF((board.left + board.right) / 2f, board.top + insetY),
+                PointF(board.right - insetX, board.top + insetY),
+                PointF(board.left + insetX, board.bottom - insetY),
+                PointF((board.left + board.right) / 2f, board.bottom - insetY),
+                PointF(board.right - insetX, board.bottom - insetY)
+            )
+            var bestScore = Float.MAX_VALUE
+            var best: List<List<PointF>> = emptyList()
+            for (target in objects) {
+                for (pocket in pockets) {
+                    val ox = pocket.x - target.x
+                    val oy = pocket.y - target.y
+                    val objectDistance = sqrt(ox * ox + oy * oy)
+                    if (objectDistance < 2f) continue
+                    val odx = ox / objectDistance
+                    val ody = oy / objectDistance
+                    val ghost = PointF(
+                        target.x - odx * (cue.radius + target.radius) * 1.08f,
+                        target.y - ody * (cue.radius + target.radius) * 1.08f
+                    )
+                    val cueDx = ghost.x - cue.x
+                    val cueDy = ghost.y - cue.y
+                    val cueDistance = sqrt(cueDx * cueDx + cueDy * cueDy)
+                    if (cueDistance < 2f) continue
+                    if (!clearSegment(cue.x, cue.y, ghost.x, ghost.y, objects, target, cue.radius * 1.65f)) continue
+                    if (!clearSegment(target.x, target.y, pocket.x, pocket.y, objects, target, target.radius * 1.55f)) continue
+                    val cdx = cueDx / cueDistance
+                    val cdy = cueDy / cueDistance
+                    val alignment = (cdx * odx + cdy * ody).coerceIn(-1f, 1f)
+                    val score = cueDistance + objectDistance * .62f + (1f - alignment) * 85f
+                    if (score < bestScore) {
+                        bestScore = score
+                        best = listOf(
+                            listOf(PointF(cue.x, cue.y), ghost),
+                            listOf(PointF(target.x, target.y), pocket)
+                        )
+                    }
+                }
+            }
+            return best
+        }
+
+        private fun clearSegment(
+            ax: Float, ay: Float, bx: Float, by: Float,
+            balls: List<Blob>, ignored: Blob, clearance: Float
+        ): Boolean {
+            val dx = bx - ax
+            val dy = by - ay
+            val length2 = dx * dx + dy * dy
+            if (length2 < 1f) return false
+            for (ball in balls) {
+                if (ball === ignored) continue
+                val t = (((ball.x - ax) * dx + (ball.y - ay) * dy) / length2).coerceIn(0f, 1f)
+                val px = ax + t * dx
+                val py = ay + t * dy
+                val ex = ball.x - px
+                val ey = ball.y - py
+                val minDistance = clearance + ball.radius * .65f
+                if (ex * ex + ey * ey < minDistance * minDistance) return false
+            }
+            return true
         }
 
         private fun isFelt(c: Int): Boolean {
