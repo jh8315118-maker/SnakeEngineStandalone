@@ -248,6 +248,57 @@ if '"openLiveAssistSettings"' not in activity:
                             result.success(true)
                         }
                     }
+                    "isLiveMatchDetected" -> result.success(
+                        getSharedPreferences("game_assist", Context.MODE_PRIVATE).getBoolean("match_detected", false)
+                    )
+                    "getLiveMatchStatus" -> result.success(
+                        getSharedPreferences("game_assist", Context.MODE_PRIVATE).getString("match_status", "Waiting for 8 Ball Pool") ?: "Waiting for 8 Ball Pool"
+                    )
+                    "getLiveMatchConfidence" -> result.success(
+                        getSharedPreferences("game_assist", Context.MODE_PRIVATE).getFloat("match_confidence", 0f).toDouble()
+                    )
+                    "isAutoPlayEnabled" -> result.success(
+                        getSharedPreferences("game_assist", Context.MODE_PRIVATE).getBoolean("auto_play_enabled", false)
+                    )
+                    "setAutoPlayEnabled" -> {
+                        val value = call.argument<Boolean>("value")
+                        if (value == null) result.error("INVALID_ARGUMENT", "value must be a boolean", null)
+                        else {
+                            getSharedPreferences("game_assist", Context.MODE_PRIVATE).edit()
+                                .putBoolean("auto_play_enabled", value).apply()
+                            result.success(true)
+                        }
+                    }
+                    "getAutoPlayPower" -> result.success(
+                        getSharedPreferences("game_assist", Context.MODE_PRIVATE).getInt("auto_play_power", 48)
+                    )
+                    "setAutoPlayPower" -> {
+                        val value = call.argument<Int>("value")
+                        if (value == null) result.error("INVALID_ARGUMENT", "value must be an integer", null)
+                        else {
+                            getSharedPreferences("game_assist", Context.MODE_PRIVATE).edit()
+                                .putInt("auto_play_power", value.coerceIn(15, 85)).apply()
+                            result.success(true)
+                        }
+                    }
+                    "getAutoPlayStatus" -> result.success(
+                        getSharedPreferences("game_assist", Context.MODE_PRIVATE).getString("auto_play_status", "Disabled") ?: "Disabled"
+                    )
+                    "isAutoQueueEnabled" -> result.success(
+                        getSharedPreferences("game_assist", Context.MODE_PRIVATE).getBoolean("auto_queue_enabled", false)
+                    )
+                    "setAutoQueueEnabled" -> {
+                        val value = call.argument<Boolean>("value")
+                        if (value == null) result.error("INVALID_ARGUMENT", "value must be a boolean", null)
+                        else {
+                            getSharedPreferences("game_assist", Context.MODE_PRIVATE).edit()
+                                .putBoolean("auto_queue_enabled", value).apply()
+                            result.success(true)
+                        }
+                    }
+                    "getAutoQueueStatus" -> result.success(
+                        getSharedPreferences("game_assist", Context.MODE_PRIVATE).getString("auto_queue_status", "Disabled") ?: "Disabled"
+                    )
 '''
     activity = activity.replace(marker, operations + marker, 1)
 
