@@ -336,7 +336,7 @@ class GameAssistAccessibilityService : AccessibilityService() {
                     .putInt("match_ball_count", 0)
                     .putBoolean("aim_line_detected", false)
                     .apply()
-                if (foregroundPackage != gamePackage) clearOverlay()
+                if (!assistActive || foregroundPackage != gamePackage) clearOverlay()
             }
         }
     }
