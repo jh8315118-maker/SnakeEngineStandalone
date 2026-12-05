@@ -89,19 +89,24 @@ async function handle(request: Request, env: Env): Promise<Response> {
   if (path.startsWith("/admin/")) {
     if (!(await admin(request, env))) return json({ error: "Unauthorized" }, 401);
     if (path === "/admin/keys" && request.method === "POST") {
-      const body = await request.json() as { count?: number; days?: number; note?: string };
+      const body = await request.json() as { count?: number; days?: number; note?: string; device_id?: string };
       const count = Number(body.count ?? 1), days = Number(body.days ?? 7);
       if (!Number.isInteger(count) || count < 1 || count > 100) return json({ error: "Count must be 1–100." }, 400);
       if (!Number.isInteger(days) || days < 0 || days > 3650) return json({ error: "Validity must be 0 (no expiry) or 1–3650 days." }, 400);
       const note = String(body.note ?? "").trim().slice(0, 100);
-      const keys: Array<{ id: string; key: string; expires_at: number | null }> = [];
+      const deviceId = String(body.device_id ?? "").trim().toLowerCase();
+      if (deviceId && !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(deviceId)) {
+        return json({ error: "Device ID must be a valid app-installation UUID." }, 400);
+      }
+      const preboundDeviceHash = deviceId ? await hmac(env.KEY_PEPPER, "device:" + deviceId) : null;
+      const keys: Array<{ id: string; key: string; expires_at: number | null; device_bound: boolean }> = [];
       for (let i = 0; i < count; i++) {
         const key = randomKey(), id = crypto.randomUUID(), now = Math.floor(Date.now() / 1000);
         const expires = days === 0 ? null : now + days * 86400;
         const keyHash = await hmac(env.KEY_PEPPER, key);
-        await env.DB.prepare("INSERT INTO licenses (id,key_hash,masked_key,note,created_at,expires_at) VALUES (?,?,?,?,?,?)")
-          .bind(id, keyHash, mask(key), note, now, expires).run();
-        keys.push({ id, key, expires_at: expires });
+        await env.DB.prepare("INSERT INTO licenses (id,key_hash,masked_key,note,created_at,expires_at,device_hash) VALUES (?,?,?,?,?,?,?)")
+          .bind(id, keyHash, mask(key), note, now, expires, preboundDeviceHash).run();
+        keys.push({ id, key, expires_at: expires, device_bound: Boolean(preboundDeviceHash) });
       }
       return json({ keys });
     }
