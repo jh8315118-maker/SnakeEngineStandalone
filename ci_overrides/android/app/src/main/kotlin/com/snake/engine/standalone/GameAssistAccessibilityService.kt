@@ -423,7 +423,7 @@ class GameAssistAccessibilityService : AccessibilityService() {
         val start = frame.powerBarStart ?: return
         val end = frame.powerBarEnd ?: return
         val power = getSharedPreferences(PREFS, MODE_PRIVATE)
-            .getInt("auto_play_power", frame.suggestedPower).coerceIn(15, 85) / 100f
+            .getInt("auto_play_power", 48).coerceIn(15, 85) / 100f
         val target = PointF(start.x, start.y + (end.y - start.y) * power)
         val path = Path().apply {
             moveTo(start.x, start.y)
@@ -523,8 +523,7 @@ class GameAssistAccessibilityService : AccessibilityService() {
         val currentAim: PointF?,
         val recommendedAim: PointF?,
         val cueRadius: Float,
-        val cueStickLength: Float,
-        val suggestedPower: Int
+        val cueStickLength: Float
     )
 
     private class AssistOverlay(context: android.content.Context) : View(context) {
@@ -709,16 +708,6 @@ class GameAssistAccessibilityService : AccessibilityService() {
                 val powerX = max(8f, table.left * .22f) * sx + offsetX
                 val powerStartY = (table.top + th * .12f) * sy + offsetY
                 val powerEndY = (table.bottom - th * .12f) * sy + offsetY
-                val shotDistance = if (recommendedShot.size >= 2) {
-                    fun distance(a: PointF, b: PointF): Float {
-                        val dx = b.x - a.x
-                        val dy = b.y - a.y
-                        return sqrt(dx * dx + dy * dy)
-                    }
-                    distance(recommendedShot[0].first(), recommendedShot[0].last()) +
-                        distance(recommendedShot[1].first(), recommendedShot[1].last())
-                } else tw * .42f
-                val suggestedPower = (28f + (shotDistance / tw.coerceAtLeast(1) * 35f)).toInt().coerceIn(28, 68)
                 return Frame(
                     translated,
                     translatedCue,
@@ -732,8 +721,7 @@ class GameAssistAccessibilityService : AccessibilityService() {
                     currentDirection,
                     recommended,
                     (cue?.radius ?: tw * .018f) * sx,
-                    max((cue?.radius ?: tw * .018f) * 7f, tw * .14f) * sx,
-                    suggestedPower
+                    max((cue?.radius ?: tw * .018f) * 7f, tw * .14f) * sx
                 )
             } finally {
                 if (bmp !== source) bmp.recycle()
@@ -802,7 +790,13 @@ class GameAssistAccessibilityService : AccessibilityService() {
             )
             var bestScore = Float.MAX_VALUE
             var best: List<List<PointF>> = emptyList()
-            for (target in objects) {
+            // Do not target the black 8-ball while ordinary object balls remain.
+            // The player/team group is not reliably visible in every HUD layout,
+            // so Auto Play never assumes the 8-ball is legal until it is the only
+            // remaining object the vision model can identify.
+            val nonEightBalls = objects.filterNot { it.brightness < 78.0 && it.chroma < 52.0 }
+            val candidates = if (nonEightBalls.isNotEmpty()) nonEightBalls else objects
+            for (target in candidates) {
                 for (pocket in pockets) {
                     val ox = pocket.x - target.x
                     val oy = pocket.y - target.y
