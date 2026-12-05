@@ -39,7 +39,7 @@ class LicenseService {
     return id;
   }
 
-  Future<bool> get hasEntitlement async => (await _storage.read(key: _entitlementKey))?.isNotEmpty == true;
+  /// Stable app-installation ID used for one-device licensing; not a hardware serial.\n  Future<String> getDeviceId() => _installationId();\n\n  Future<bool> get hasEntitlement async => (await _storage.read(key: _entitlementKey))?.isNotEmpty == true;
 
   Future<String?> activate(String key) async {
     final base = await getApiUrl();
