@@ -166,7 +166,7 @@ elif settings_navigation_updated not in home:
         raise SystemExit("Could not find the existing _openSettings preference refresh")
     home = home.replace(
         refresh_line,
-        refresh_line + "\\n    await _checkInstalledGames();",
+        refresh_line + "\n    await _checkInstalledGames();",
         1,
     )
 
