@@ -94,12 +94,13 @@ const env = () => ({
   ENTITLEMENT_SECRET: "test-entitlement-secret",
 });
 
-async function request(currentEnv: ReturnType<typeof env>, path: string, method = "GET", body?: unknown, token?: string) {
+async function request(currentEnv: ReturnType<typeof env>, path: string, method = "GET", body?: unknown, token?: string, origin?: string) {
   const response = await worker.fetch(new Request("https://license.test" + path, {
     method,
     headers: {
       ...(body === undefined ? {} : { "content-type": "application/json" }),
       ...(token ? { authorization: "Bearer " + token } : {}),
+      ...(origin ? { origin } : {}),
     },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   }), currentEnv as never);
@@ -220,4 +221,23 @@ test("admin listing exposes masked metadata and never returns raw keys or device
   assert.equal(row.device_bound, true);
   assert.equal("device_hash" in row, false);
   assert.equal("key" in row, false);
+});
+
+
+test("CORS permits the hosted same-origin admin page but rejects arbitrary origins", async () => {
+  const currentEnv = env();
+  const sameOrigin = await request(currentEnv, "/health", "GET", undefined, undefined, "https://license.test");
+  assert.equal(sameOrigin.response.headers.get("access-control-allow-origin"), "https://license.test");
+
+  const otherOrigin = await request(currentEnv, "/health", "GET", undefined, undefined, "https://attacker.invalid");
+  assert.equal(otherOrigin.response.headers.get("access-control-allow-origin"), null);
+});
+
+test("activation rejects malformed installation identifiers", async () => {
+  const created = await request(env(), "/admin/keys", "POST", { count: 1, days: 7 }, adminToken);
+  const key = (created.data.keys as Array<{ key: string }>)[0].key;
+  const invalid = await request(env(), "/v1/activate", "POST", {
+    key, installation_id: "not-a-uuid-0000-000000000000",
+  });
+  assert.equal(invalid.response.status, 400);
 });
