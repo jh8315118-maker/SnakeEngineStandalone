@@ -403,10 +403,10 @@ widget_tests = widget_test_path.read_text()
 
 def replace_widget_test(source: str, description: str, replacement: str) -> str:
     escaped = re.escape(description)
-    match = re.search(r"testWidgets\\(\\s*(['\\\"])"+escaped+r"\\1", source)
+    match = re.search(r"testWidgets\(\s*(['\"])"+escaped+r"\1", source)
     if not match:
         raise SystemExit(f"Could not locate stale widget test: {description}")
-    callback = re.search(r"\\(\\s*\\w+\\s*\\)\\s*async\\s*\\{", source[match.start():])
+    callback = re.search(r"\(\s*\w+\s*\)\s*async\s*\{", source[match.start():])
     if not callback:
         raise SystemExit(f"Could not locate callback for widget test: {description}")
     opening = match.start() + callback.end() - 1
