@@ -2,7 +2,8 @@ import 'package:material_ui/material_ui.dart';
 import '../services/license_service.dart';
 
 class ActivationScreen extends StatefulWidget {
-  const ActivationScreen({super.key});
+  const ActivationScreen({super.key, this.onActivated});
+  final VoidCallback? onActivated;
   @override
   State<ActivationScreen> createState() => _ActivationScreenState();
 }
@@ -28,7 +29,7 @@ class _ActivationScreenState extends State<ActivationScreen> {
     try {
       await LicenseService.instance.setApiUrl(_api.text);
       final result = await LicenseService.instance.activate(_key.text);
-      if (mounted) setState(() { _success = true; _message = result; });
+      if (mounted) { setState(() { _success = true; _message = result; }); widget.onActivated?.call(); }
     } catch (error) {
       if (mounted) setState(() => _message = error.toString().replaceFirst('Exception: ', ''));
     } finally { if (mounted) setState(() => _busy = false); }
@@ -39,7 +40,7 @@ class _ActivationScreenState extends State<ActivationScreen> {
     try {
       await LicenseService.instance.setApiUrl(_api.text);
       final valid = await LicenseService.instance.validate();
-      if (mounted) setState(() { _success = valid; _message = valid ? 'This device activation is valid.' : 'No valid activation was confirmed. Connect to the licensing server and activate again if needed.'; });
+      if (mounted) { setState(() { _success = valid; _message = valid ? 'This device activation is valid.' : 'No valid activation was confirmed. Connect to the licensing server and activate again if needed.'; }); if (valid) widget.onActivated?.call(); }
     } catch (error) {
       if (mounted) setState(() => _message = error.toString());
     } finally { if (mounted) setState(() => _busy = false); }
