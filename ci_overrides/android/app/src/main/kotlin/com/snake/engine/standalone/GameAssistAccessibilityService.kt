@@ -11,15 +11,22 @@ import android.graphics.Path
 import android.graphics.PixelFormat
 import android.graphics.PointF
 import android.graphics.Rect
+import android.util.DisplayMetrics
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.view.Display
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import java.util.Locale
+import java.util.concurrent.TimeUnit
+import com.google.android.gms.tasks.Tasks
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import java.util.concurrent.Executors
 import kotlin.math.PI
 import kotlin.math.cos
@@ -32,6 +39,7 @@ import kotlin.math.sqrt
 class GameAssistAccessibilityService : AccessibilityService() {
     private val handler = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor()
+    private val textRecognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
     private var overlay: AssistOverlay? = null
     private var foregroundPackage: String? = null
     private var capturing = false
@@ -48,6 +56,7 @@ class GameAssistAccessibilityService : AccessibilityService() {
         override fun run() {
             if (!autoQueueEnabled() || (foregroundPackage != gamePackage && foregroundPackage != carromPackage)) return
             attemptAutoQueue()
+            if (!capturing) capture()
             handler.postDelayed(this, 1800L)
         }
     }
@@ -105,6 +114,7 @@ class GameAssistAccessibilityService : AccessibilityService() {
         clearOverlay()
         if (instance === this) instance = null
         worker.shutdown()
+        textRecognizer.close()
         super.onDestroy()
     }
 
@@ -147,23 +157,38 @@ class GameAssistAccessibilityService : AccessibilityService() {
     }
 
     private fun capture() {
-        if (capturing || !enabled()) {
-            schedule()
+        val assistActive = enabled() && foregroundPackage == gamePackage
+        val queueActive = autoQueueEnabled() &&
+            (foregroundPackage == gamePackage || foregroundPackage == carromPackage)
+        if (capturing || (!assistActive && !queueActive)) {
+            if (assistActive) schedule()
             return
         }
-        // Window-only capture avoids sampling our own overlay into the next frame.
-        // Android 14+ exposes this API; older versions keep the app-detection service only.
-        if (Build.VERSION.SDK_INT < 34) {
-            clearOverlay()
+        // Window screenshots require Android 14. Full-display screenshots are supported
+        // from Android 11 and let Auto Queue work on older compatible devices too.
+        if (Build.VERSION.SDK_INT < 30) {
+            if (assistActive) clearOverlay()
+            if (queueActive) recordAutomationStatus("auto_queue_status", "Screen capture requires Android 11 or later")
             schedule(1800L)
             return
         }
-        val root = rootInActiveWindow ?: run { clearOverlay(); schedule(); return }
-        val windowId = root.windowId
+
+        val root = rootInActiveWindow
+        val useWindowCapture = Build.VERSION.SDK_INT >= 34 && assistActive && root != null
         val bounds = Rect()
-        windows.firstOrNull { it.id == windowId }?.getBoundsInScreen(bounds)
+        if (useWindowCapture) {
+            windows.firstOrNull { it.id == root!!.windowId }?.getBoundsInScreen(bounds)
+        } else {
+            val metrics = DisplayMetrics()
+            @Suppress("DEPRECATION")
+            (getSystemService(WINDOW_SERVICE) as WindowManager).defaultDisplay.getRealMetrics(metrics)
+            bounds.set(0, 0, metrics.widthPixels, metrics.heightPixels)
+        }
+        val offsetX = if (useWindowCapture) bounds.left else 0
+        val offsetY = if (useWindowCapture) bounds.top else 0
         capturing = true
-        takeScreenshotOfWindow(windowId, worker, object : AccessibilityService.TakeScreenshotCallback {
+
+        val callback = object : AccessibilityService.TakeScreenshotCallback {
             override fun onSuccess(result: AccessibilityService.ScreenshotResult) {
                 val buffer = result.hardwareBuffer
                 val hardwareBitmap = Bitmap.wrapHardwareBuffer(buffer, result.colorSpace)
@@ -171,27 +196,127 @@ class GameAssistAccessibilityService : AccessibilityService() {
                 buffer.close()
                 hardwareBitmap?.recycle()
                 if (bitmap == null) {
-                    complete(null)
+                    complete(null, assistActive)
                     return
                 }
-                val frame = try {
-                    Vision.analyze(bitmap, bounds.left, bounds.top)
+
+                try {
+                    val recognized = if (queueActive || assistActive) recognizeText(bitmap) else emptyList()
+                    if (queueActive) attemptAutoQueueFromText(recognized, offsetX, offsetY)
+                    val frame = if (assistActive) {
+                        Vision.analyze(bitmap, offsetX, offsetY, recognized)
+                    } else null
+                    complete(frame, assistActive)
                 } catch (_: RuntimeException) {
-                    null
+                    complete(null, assistActive)
                 } finally {
                     bitmap.recycle()
                 }
-                complete(frame)
             }
 
-            override fun onFailure(errorCode: Int) = complete(null)
-        })
+            override fun onFailure(errorCode: Int) {
+                if (queueActive) {
+                    recordAutomationStatus("auto_queue_status", "Could not read game screen (capture error $errorCode)")
+                }
+                complete(null, assistActive)
+            }
+        }
+
+        try {
+            if (useWindowCapture) {
+                takeScreenshotOfWindow(root!!.windowId, worker, callback)
+            } else {
+                takeScreenshot(Display.DEFAULT_DISPLAY, worker, callback)
+            }
+        } catch (_: RuntimeException) {
+            capturing = false
+            if (assistActive) {
+                clearOverlay()
+                schedule(1800L)
+            }
+            if (queueActive) recordAutomationStatus("auto_queue_status", "Android denied screen capture")
+        }
     }
 
-    private fun complete(frame: Frame?) {
+    private data class ScreenText(val text: String, val bounds: Rect)
+
+    private fun recognizeText(bitmap: Bitmap): List<ScreenText> {
+        return try {
+            val result = Tasks.await(
+                textRecognizer.process(InputImage.fromBitmap(bitmap, 0)),
+                1400L,
+                TimeUnit.MILLISECONDS
+            )
+            result.textBlocks.mapNotNull { block ->
+                val rect = block.boundingBox ?: return@mapNotNull null
+                ScreenText(block.text, Rect(rect))
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun attemptAutoQueueFromText(lines: List<ScreenText>, offsetX: Int, offsetY: Int) {
+        if (!autoQueueEnabled() || lines.isEmpty()) return
+        val allowed = if (foregroundPackage == carromPackage) {
+            setOf("play carrom", "play disc pool", "find match", "quick play", "join table", "join", "play now", "play again", "play")
+        } else {
+            setOf("find opponent", "find match", "quick play", "join table", "join", "play now", "play again", "play")
+        }
+        fun normalize(value: String) = value.lowercase(Locale.US)
+            .replace(Regex("[^a-z0-9 ]"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+
+        val candidate = lines.mapNotNull { line ->
+            val label = normalize(line.text)
+            if (label in allowed) line to label else null
+        }.sortedBy { (_, label) ->
+            when (label) {
+                "find match", "find opponent" -> 0
+                "quick play", "play now", "play again" -> 1
+                "join table", "join" -> 2
+                "play carrom", "play disc pool" -> 3
+                "play" -> 4
+                else -> 5
+            }
+        }.firstOrNull() ?: return
+
+        val signature = lines.map { normalize(it.text) + "@" + it.bounds.centerX() / 20 + ":" + it.bounds.centerY() / 20 }
+            .filter { it.isNotBlank() }.sorted().joinToString("|")
+        val now = System.currentTimeMillis()
+        if (signature == lastQueueSignature || now - lastQueueActionAt < 2500L) return
+
+        val button = candidate.first.bounds
+        if (button.isEmpty || button.width() < 10 || button.height() < 6) return
+        val x = button.exactCenterX() + offsetX
+        val y = button.exactCenterY() + offsetY
+        val tap = Path().apply { moveTo(x, y) }
+        val gesture = GestureDescription.Builder()
+            .addStroke(GestureDescription.StrokeDescription(tap, 0L, 90L))
+            .build()
+        val label = candidate.second
+        val accepted = dispatchGesture(gesture, object : GestureResultCallback() {
+            override fun onCompleted(gestureDescription: GestureDescription?) {
+                recordAutomationStatus("auto_queue_status", "Auto Queue selected $label")
+            }
+            override fun onCancelled(gestureDescription: GestureDescription?) {
+                recordAutomationStatus("auto_queue_status", "Auto Queue tap cancelled")
+            }
+        }, handler)
+        if (accepted) {
+            lastQueueSignature = signature
+            lastQueueActionAt = now
+            recordAutomationStatus("auto_queue_status", "Selecting $label")
+            val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+            prefs.edit().putInt("auto_queue_action_count", prefs.getInt("auto_queue_action_count", 0) + 1).apply()
+        }
+    }
+
+    private fun complete(frame: Frame?, assistActive: Boolean) {
         handler.post {
             capturing = false
-            if (enabled() && foregroundPackage == gamePackage) {
+            if (assistActive && enabled() && foregroundPackage == gamePackage) {
                 val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
                 prefs.edit()
                     .putBoolean("match_detected", frame?.matchDetected == true)
@@ -211,7 +336,7 @@ class GameAssistAccessibilityService : AccessibilityService() {
                     .putInt("match_ball_count", 0)
                     .putBoolean("aim_line_detected", false)
                     .apply()
-                clearOverlay()
+                if (foregroundPackage != gamePackage) clearOverlay()
             }
         }
     }
@@ -455,7 +580,7 @@ class GameAssistAccessibilityService : AccessibilityService() {
     private object Vision {
         private data class Bounds(val left: Int, val top: Int, val right: Int, val bottom: Int, val area: Int)
 
-        fun analyze(source: Bitmap, offsetX: Int, offsetY: Int): Frame? {
+        fun analyze(source: Bitmap, offsetX: Int, offsetY: Int, screenText: List<ScreenText>): Frame? {
             val scale = min(1.0, 520.0 / source.width).toFloat()
             val bmp = if (scale < 0.999f) Bitmap.createScaledBitmap(
                 source, max(1, (source.width * scale).toInt()), max(1, (source.height * scale).toInt()), true
@@ -505,12 +630,29 @@ class GameAssistAccessibilityService : AccessibilityService() {
                 val hasObjects = objects.isNotEmpty()
                 // A true table match needs the six-pocket geometry plus a cue ball and
                 // at least one object ball. Dense racks can corroborate partially hidden pockets.
-                val matchDetected = cueFound && hasObjects && (pocketCount >= 4 || blobs.size >= 7)
+                val upperHud = screenText.count { item ->
+                    item.bounds.centerY() < table.top - max(2, (th * .02f).toInt()) &&
+                        item.bounds.centerY() > table.top - (h * .24f) &&
+                        item.text.any { it.isLetter() }
+                }
+                val lowerHud = screenText.count { item ->
+                    item.bounds.centerY() > table.bottom + max(2, (th * .02f).toInt()) &&
+                        item.bounds.centerY() < table.bottom + (h * .24f) &&
+                        item.text.any { it.isLetter() }
+                }
+                val stateWords = listOf("your turn", "opponent", "ball in hand", "foul", "break", "solids", "stripes", "game over", "rematch")
+                val stateHud = screenText.any { item ->
+                    val label = item.text.lowercase(Locale.US)
+                    stateWords.any { label.contains(it) }
+                }
+                val liveHudConfirmed = (upperHud >= 1 && lowerHud >= 1) || stateHud
+                val matchDetected = cueFound && hasObjects && pocketCount >= 4 && liveHudConfirmed
                 val confidence = (
-                    (pocketCount / 6f) * .58f +
-                    (if (cueFound) .18f else 0f) +
-                    (min(objects.size, 8) / 8f) * .16f +
-                    min(1f, table.area / (w * h * .28f)) * .08f
+                    (pocketCount / 6f) * .50f +
+                    (if (cueFound) .17f else 0f) +
+                    (min(objects.size, 8) / 8f) * .14f +
+                    min(1f, table.area / (w * h * .28f)) * .07f +
+                    (if (liveHudConfirmed) .12f else 0f)
                 ).coerceIn(0f, 1f)
 
                 val direction = if (cue != null) aimDirection(px, w, h, table, cue, blobs) else null
@@ -531,7 +673,8 @@ class GameAssistAccessibilityService : AccessibilityService() {
                 }
 
                 val status = when {
-                    !matchDetected -> "Pool table not confirmed"
+                    !cueFound || !hasObjects || pocketCount < 4 -> "Pool table not confirmed"
+                    !liveHudConfirmed -> "Pool table found · verifying live match HUD"
                     direction != null && recommendedDirection != null -> "8 Ball Pool match detected · live aim and best-shot guide"
                     direction != null -> "8 Ball Pool match detected · live aim line found"
                     recommendedShot.isNotEmpty() -> "8 Ball Pool match detected · best-shot guide"
