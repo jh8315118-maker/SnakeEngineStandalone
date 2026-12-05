@@ -288,7 +288,11 @@ class GameAssistAccessibilityService : AccessibilityService() {
     }
 
     private fun attemptAutoQueueFromText(lines: List<ScreenText>, offsetX: Int, offsetY: Int) {
-        if (!autoQueueEnabled() || lines.isEmpty()) return
+        if (!autoQueueEnabled()) return
+        if (lines.isEmpty()) {
+            lastQueueSignature = null
+            return
+        }
         val allowed = if (foregroundPackage == carromPackage) {
             setOf("play carrom", "play disc pool", "find match", "quick play", "join table")
         } else {
@@ -305,7 +309,7 @@ class GameAssistAccessibilityService : AccessibilityService() {
         }.sortedBy { (_, label) ->
             when (label) {
                 "find match", "find opponent" -> 0
-                "quick play", "play now", "play again" -> 1
+                "quick play" -> 1
                 "join table" -> 2
                 "play carrom", "play disc pool" -> 3
                 else -> 5
