@@ -27,3 +27,8 @@ The reference APK contains compiled Dart/native code. The available files do not
 ## Current CI source corrections
 
 The automated build applies the checked-in files under `ci_overrides/` to the extracted ZIP before running Flutter. These corrections declare nested recovered asset folders and fix the Help screen context parameter and the Settings switch color API. The archive is preserved as the uploaded recovery baseline; the overrides are versioned separately so their changes remain reviewable.
+
+
+## Final signed release
+
+The manual workflow at `.github/workflows/final-release.yml` uses a persistent private signing key supplied through these GitHub Actions repository secrets: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD`. The keystore is never committed to this repository. After those secrets are configured, run **Build final signed Android APK** from the Actions tab. The workflow uploads an APK only after Flutter analysis, widget tests, Android release compilation, signer fingerprint verification, and Android emulator install/launch checks pass.
