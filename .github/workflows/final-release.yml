@@ -152,10 +152,6 @@ jobs:
                   name = "MavenCentralGoogleMirror"
                   url = uri(centralMirror)
               }
-              project.repositories.maven {
-                  name = "MavenCentralGoogleMirror"
-                  url = uri(centralMirror)
-              }
           }
           GRADLE
 
