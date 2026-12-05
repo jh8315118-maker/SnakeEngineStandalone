@@ -10,7 +10,7 @@ This audit is based on static inspection of the user-provided `SE_2.2.6.apk` on 
 | `Settings` | Settings screen existed | Present |
 | `Language`, `Select Language`, `selected_language`, `English`, `Filipino` | Language-selection UI and at least English and Filipino labels were present | Not implemented as a functional language selector yet |
 | `Update`, `Checking For Update`, `New Update`, `Update Now` | An update-check/update-prompt flow existed | Not implemented; original update endpoint/protocol is unknown |
-| `Share`, `Share...` | A share action existed | Not implemented |
+| `Share`, `Share...` | A share action existed | Implemented as an Android text-share sheet; original share payload is not known |
 | `assets/discord.svg`, `assets/facebook.svg`, `assets/telegram.svg`, `assets/whatsapp.svg` | These social-brand assets shipped in the APK | Help/support links exist, but the exact original destinations and share behavior need verification |
 | `Device ID:`, `Add Device`, `Shared Devices:`, device-added/removed messages | Device-management UI existed | Intentionally removed with the in-app key/device-locking system, per the user's latest scope |
 | `Subscription`, `Subscription Selection`, `Get Subscription`, `Features:`, subscription error messages | Subscription/feature-entitlement UI existed | Intentionally removed; no in-app account, activation, key, or subscription gate |
