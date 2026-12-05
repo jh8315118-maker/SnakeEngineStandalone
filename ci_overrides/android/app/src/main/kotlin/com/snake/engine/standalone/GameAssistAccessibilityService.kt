@@ -78,8 +78,15 @@ class GameAssistAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         instance = this
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+            .putBoolean("service_connected", true)
+            .putString("diagnostic_status", "Accessibility service connected · waiting for a supported game")
+            .apply()
         serviceInfo = serviceInfo.apply {
-            eventTypes = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or AccessibilityEvent.TYPE_WINDOWS_CHANGED
+            eventTypes = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or
+                AccessibilityEvent.TYPE_WINDOWS_CHANGED or
+                AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED or
+                AccessibilityEvent.TYPE_VIEW_SCROLLED
             feedbackType = AccessibilityServiceInfo.FEEDBACK_GENERIC
             notificationTimeout = 200
             flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
@@ -135,6 +142,10 @@ class GameAssistAccessibilityService : AccessibilityService() {
         if (instance === this) instance = null
         worker.shutdown()
         textRecognizer.close()
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+            .putBoolean("service_connected", false)
+            .putString("diagnostic_status", "Accessibility service disconnected")
+            .apply()
         super.onDestroy()
     }
 
@@ -147,7 +158,29 @@ class GameAssistAccessibilityService : AccessibilityService() {
         .getBoolean("auto_queue_enabled", false)
 
     private fun recordAutomationStatus(key: String, value: String) {
-        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(key, value).apply()
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+            .putString(key, value)
+            .putString("diagnostic_status", value)
+            .putLong("diagnostic_updated_at", System.currentTimeMillis())
+            .apply()
+        refreshControlPanel()
+    }
+
+    /** Re-evaluate the currently visible window immediately after a setting changes. */
+    fun refreshSettings() {
+        handler.post {
+            val rootPackage = rootInActiveWindow?.packageName?.toString()
+            if (rootPackage == gamePackage || rootPackage == carromPackage) {
+                foregroundPackage = rootPackage
+            }
+            val supported = foregroundPackage == gamePackage || foregroundPackage == carromPackage
+            if (supported) ensureControlPanel() else removeControlPanel()
+            refreshControlPanel()
+            handler.removeCallbacks(poll)
+            if (enabled() && foregroundPackage == gamePackage) handler.post(poll) else clearOverlay()
+            handler.removeCallbacks(queuePoll)
+            if (autoQueueEnabled() && supported) handler.post(queuePoll)
+        }
     }
 
     private fun ensureOverlay() {
@@ -183,7 +216,7 @@ class GameAssistAccessibilityService : AccessibilityService() {
         val density = resources.displayMetrics.density
         val view = AssistControlPanel(this)
         val params = WindowManager.LayoutParams(
-            (220f * density).toInt(), (154f * density).toInt(),
+            (220f * density).toInt(), (176f * density).toInt(),
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
@@ -220,9 +253,9 @@ class GameAssistAccessibilityService : AccessibilityService() {
                 android.view.MotionEvent.ACTION_UP -> {
                     if (!moved) {
                         when ((event.y / density).toInt()) {
-                            in 29..55 -> if (foregroundPackage == gamePackage) toggleFromPanel("enabled")
-                            in 56..91 -> if (foregroundPackage == gamePackage) toggleFromPanel("auto_play_enabled")
-                            in 92..128 -> toggleFromPanel("auto_queue_enabled")
+                            in 56..84 -> if (foregroundPackage == gamePackage) toggleFromPanel("enabled")
+                            in 85..121 -> if (foregroundPackage == gamePackage) toggleFromPanel("auto_play_enabled")
+                            in 122..158 -> toggleFromPanel("auto_queue_enabled")
                         }
                     }
                     true
@@ -254,7 +287,11 @@ class GameAssistAccessibilityService : AccessibilityService() {
             foregroundPackage == gamePackage,
             prefs.getBoolean(KEY_ENABLED, false),
             prefs.getBoolean("auto_play_enabled", false),
-            prefs.getBoolean("auto_queue_enabled", false)
+            prefs.getBoolean("auto_queue_enabled", false),
+            prefs.getString(
+                if (foregroundPackage == carromPackage) "auto_queue_status" else "match_status",
+                "Waiting for game screen"
+            ) ?: "Waiting for game screen"
         )
     }
 
@@ -299,11 +336,16 @@ class GameAssistAccessibilityService : AccessibilityService() {
         }
 
         val root = rootInActiveWindow
-        val useWindowCapture = Build.VERSION.SDK_INT >= 34 && assistActive && root != null
-        val bounds = Rect()
-        if (useWindowCapture) {
-            windows.firstOrNull { it.id == root!!.windowId }?.getBoundsInScreen(bounds)
-        } else {
+        val windowBounds = Rect()
+        val targetWindow = if (Build.VERSION.SDK_INT >= 34 && assistActive && root != null) {
+            windows.firstOrNull { it.id == root.windowId }
+        } else null
+        if (targetWindow != null) targetWindow.getBoundsInScreen(windowBounds)
+        // If Android does not expose a valid game-window rectangle, fall back to a
+        // full-display capture instead of treating an empty window as screen origin.
+        val useWindowCapture = targetWindow != null && !windowBounds.isEmpty
+        val bounds = if (useWindowCapture) Rect(windowBounds) else Rect()
+        if (!useWindowCapture) {
             val metrics = DisplayMetrics()
             @Suppress("DEPRECATION")
             (getSystemService(WINDOW_SERVICE) as WindowManager).defaultDisplay.getRealMetrics(metrics)
@@ -311,6 +353,10 @@ class GameAssistAccessibilityService : AccessibilityService() {
         }
         val offsetX = if (useWindowCapture) bounds.left else 0
         val offsetY = if (useWindowCapture) bounds.top else 0
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+            .putLong("last_capture_started_at", System.currentTimeMillis())
+            .putString("diagnostic_status", "Capturing 8 Ball Pool screen")
+            .apply()
         capturing = true
 
         val callback = object : AccessibilityService.TakeScreenshotCallback {
@@ -321,9 +367,16 @@ class GameAssistAccessibilityService : AccessibilityService() {
                 buffer.close()
                 hardwareBitmap?.recycle()
                 if (bitmap == null) {
+                    recordAutomationStatus("live_assist_error", "Screenshot buffer could not be converted to a bitmap")
                     complete(null, assistActive)
                     return
                 }
+                getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                    .putInt("last_capture_width", bitmap.width)
+                    .putInt("last_capture_height", bitmap.height)
+                    .putLong("last_capture_succeeded_at", System.currentTimeMillis())
+                    .putString("live_assist_error", "")
+                    .apply()
 
                 try {
                     val recognized = if (queueActive || assistActive) recognizeText(bitmap) else emptyList()
@@ -343,9 +396,12 @@ class GameAssistAccessibilityService : AccessibilityService() {
             }
 
             override fun onFailure(errorCode: Int) {
-                if (queueActive) {
-                    recordAutomationStatus("auto_queue_status", "Could not read game screen (capture error $errorCode)")
-                }
+                val message = "Android screen capture failed (error $errorCode)"
+                getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                    .putString("live_assist_error", message)
+                    .putString("diagnostic_status", message)
+                    .apply()
+                if (queueActive) recordAutomationStatus("auto_queue_status", message)
                 complete(null, assistActive)
             }
         }
@@ -356,13 +412,18 @@ class GameAssistAccessibilityService : AccessibilityService() {
             } else {
                 takeScreenshot(Display.DEFAULT_DISPLAY, worker, callback)
             }
-        } catch (_: RuntimeException) {
+        } catch (error: RuntimeException) {
             capturing = false
+            val message = "Could not start screen capture: ${error.javaClass.simpleName}"
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                .putString("live_assist_error", message)
+                .putString("diagnostic_status", message)
+                .apply()
             if (assistActive) {
                 clearOverlay()
                 schedule(1800L)
             }
-            if (queueActive) recordAutomationStatus("auto_queue_status", "Android denied screen capture")
+            if (queueActive) recordAutomationStatus("auto_queue_status", message)
         }
     }
 
@@ -491,11 +552,14 @@ class GameAssistAccessibilityService : AccessibilityService() {
                 prefs.edit()
                     .putBoolean("match_detected", frame?.matchDetected == true)
                     .putFloat("match_confidence", frame?.confidence ?: 0f)
-                    .putString("match_status", frame?.status ?: "Scanning 8 Ball Pool screen")
+                    .putString("match_status", frame?.status ?: "No analysis frame returned")
                     .putInt("match_ball_count", frame?.ballCount ?: 0)
                     .putBoolean("aim_line_detected", frame?.hasAimGuide == true)
+                    .putString("diagnostic_status", frame?.status ?: "No analysis frame returned")
+                    .putLong("last_frame_at", System.currentTimeMillis())
                     .apply()
                 overlay?.show(frame?.paths ?: emptyList(), frame?.cue, frame?.status)
+                refreshControlPanel()
                 triggerAutoPlay(frame)
                 schedule()
             } else {
@@ -505,7 +569,9 @@ class GameAssistAccessibilityService : AccessibilityService() {
                     .putString("match_status", "8 Ball Pool is not foreground")
                     .putInt("match_ball_count", 0)
                     .putBoolean("aim_line_detected", false)
+                    .putString("diagnostic_status", "8 Ball Pool is not foreground")
                     .apply()
+                refreshControlPanel()
                 if (!assistActive || foregroundPackage != gamePackage) clearOverlay()
             }
         }
@@ -762,8 +828,11 @@ class GameAssistAccessibilityService : AccessibilityService() {
                 canvas.drawPath(path, if (index == 0) primary else secondary)
             }
             cue?.let { canvas.drawCircle(it.x, it.y, 9f, secondary) }
-            caption?.takeIf { it.contains("detected") }?.let {
-                canvas.drawText("MATCH DETECTED", 18f, 32f, label)
+            caption?.let { value ->
+                val text = value.take(58)
+                label.textSize = 12f
+                label.color = if (value.contains("detected", ignoreCase = true)) Color.rgb(173, 255, 66) else Color.WHITE
+                canvas.drawText(text, 18f, 32f, label)
             }
         }
     }
@@ -785,7 +854,7 @@ class GameAssistAccessibilityService : AccessibilityService() {
             offsetY: Int,
             screenText: List<ScreenText>,
             autoPlayMode: String
-        ): Frame? {
+        ): Frame {
             val scale = min(1.0, 520.0 / source.width).toFloat()
             val bmp = if (scale < 0.999f) Bitmap.createScaledBitmap(
                 source, max(1, (source.width * scale).toInt()), max(1, (source.height * scale).toInt()), true
@@ -793,17 +862,31 @@ class GameAssistAccessibilityService : AccessibilityService() {
             try {
                 val w = bmp.width
                 val h = bmp.height
-                if (w < 240 || h < 150) return null
+                if (w < 240 || h < 150) return emptyFrame("Captured image is too small for table analysis")
                 val px = IntArray(w * h)
                 bmp.getPixels(px, 0, w, 0, 0, w, h)
                 val felt = ByteArray(px.size)
                 for (i in px.indices) if (isFelt(px[i])) felt[i] = 1
-                val table = largestFelt(felt, w, h) ?: return null
+                val table = largestFelt(felt, w, h) ?: return emptyFrame("No pool-table felt found in the captured frame")
                 val tw = table.right - table.left + 1
                 val th = table.bottom - table.top + 1
                 val ratio = tw.toFloat() / th
                 if (tw < w * .34f || th < h * .08f || ratio !in 1.25f..2.55f ||
-                    table.area < w * h * .04f) return null
+                    table.area < w * h * .04f) {
+                    return emptyFrame("Felt detected but table geometry did not match")
+                }
+
+                // ML Kit reports text bounds in the original screenshot's pixel
+                // coordinates. Vision below uses the downscaled bitmap; normalize
+                // OCR bounds before comparing HUD positions with the table.
+                val scaledText = if (scale < 0.999f) screenText.map { item ->
+                    val r = Rect(item.bounds)
+                    r.left = (r.left * scale).toInt()
+                    r.top = (r.top * scale).toInt()
+                    r.right = (r.right * scale).toInt()
+                    r.bottom = (r.bottom * scale).toInt()
+                    ScreenText(item.text, r)
+                } else screenText
 
                 val marginX = max(3, (tw * .035f).toInt())
                 val marginY = max(3, (th * .035f).toInt())
@@ -835,25 +918,25 @@ class GameAssistAccessibilityService : AccessibilityService() {
                 val hasObjects = objects.isNotEmpty()
                 // A true table match needs the six-pocket geometry plus a cue ball and
                 // at least one object ball. Dense racks can corroborate partially hidden pockets.
-                val upperHud = screenText.count { item ->
+                val upperHud = scaledText.count { item ->
                     item.bounds.centerY() < table.top - max(2, (th * .02f).toInt()) &&
                         item.bounds.centerY() > table.top - (h * .24f) &&
                         item.text.any { it.isLetter() }
                 }
-                val lowerHud = screenText.count { item ->
+                val lowerHud = scaledText.count { item ->
                     item.bounds.centerY() > table.bottom + max(2, (th * .02f).toInt()) &&
                         item.bounds.centerY() < table.bottom + (h * .24f) &&
                         item.text.any { it.isLetter() }
                 }
-                val stateWords = listOf("your turn", "opponent", "ball in hand", "foul", "break", "solids", "stripes", "game over", "rematch")
-                val stateHud = screenText.any { item ->
+                val stateWords = listOf("your turn", "your shot", "your move", "opponent", "ball in hand", "foul", "break", "solids", "stripes", "game over", "rematch")
+                val stateHud = scaledText.any { item ->
                     val label = item.text.lowercase(Locale.US)
                     stateWords.any { label.contains(it) }
                 }
                 // Do not infer turn ownership from table visibility or an aim guide.
                 // Auto Play remains idle unless the visible HUD explicitly says it is
                 // this player's turn. OCR misses therefore fail safely instead of firing.
-                val normalizedHudText = screenText.map { item ->
+                val normalizedHudText = scaledText.map { item ->
                     item.text.lowercase(Locale.US)
                         .replace(Regex("[^a-z0-9 ]"), " ")
                         .replace(Regex("\\s+"), " ")
@@ -874,17 +957,21 @@ class GameAssistAccessibilityService : AccessibilityService() {
                 // left and an aiming wheel on the right. These controls distinguish
                 // the interactive table from a static table preview when OCR cannot
                 // read the small player-name HUD.
-                val leftPowerControl = hasVerticalControlStrip(
+                val leftPowerControlX = findVerticalControlStrip(
                     px, w, h, (table.left * .08f).toInt(), (table.left * .68f).toInt(),
                     table.top, table.bottom
                 )
-                val rightAimControl = hasVerticalControlStrip(
+                val rightAimControlX = findVerticalControlStrip(
                     px, w, h, table.right + 4, w - 4,
                     table.top, table.bottom
                 )
-                val controlsConfirmed = leftPowerControl && rightAimControl
+                val controlsConfirmed = leftPowerControlX != null && rightAimControlX != null
                 val liveHudConfirmed = (upperHud >= 1 && lowerHud >= 1) || stateHud || controlsConfirmed
-                val matchDetected = cueFound && hasObjects && pocketCount >= 4 && liveHudConfirmed
+                // Trajectory rendering should not depend on OCR being able to read
+                // a player's HUD. Geometry is the primary match signal; OCR remains
+                // a separate, stricter gate for automated shot release.
+                val geometryConfirmed = cueFound && hasObjects && pocketCount >= 4
+                val matchDetected = geometryConfirmed || (cueFound && hasObjects && pocketCount >= 3 && liveHudConfirmed)
                 val confidence = (
                     (pocketCount / 6f) * .50f +
                     (if (cueFound) .17f else 0f) +
@@ -911,8 +998,9 @@ class GameAssistAccessibilityService : AccessibilityService() {
                 }
 
                 val status = when {
-                    !cueFound || !hasObjects || pocketCount < 4 -> "Pool table not confirmed"
-                    !liveHudConfirmed -> "Pool table found · verifying live match HUD"
+                    !cueFound -> "Pool table found · cue ball not identified"
+                    !hasObjects -> "Pool table found · waiting for visible object balls"
+                    !matchDetected -> "Pool table found · verifying pocket geometry"
                     direction != null && recommendedDirection != null -> "8 Ball Pool match detected · live aim and best-shot guide"
                     direction != null -> "8 Ball Pool match detected · live aim line found"
                     recommendedShot.isNotEmpty() -> "8 Ball Pool match detected · best-shot guide"
@@ -926,14 +1014,12 @@ class GameAssistAccessibilityService : AccessibilityService() {
                 val translatedCue = cue?.let { PointF(it.x * sx + offsetX, it.y * sy + offsetY) }
                 val currentDirection = direction?.let { PointF(it.x, it.y) }
                 val recommended = recommendedDirection?.let { PointF(it.x, it.y) }
-                val powerX = max(8f, table.left * .22f) * sx + offsetX
                 val powerStartY = (table.top + th * .12f) * sy + offsetY
                 val powerEndY = (table.bottom - th * .12f) * sy + offsetY
-                // Never send an Auto Play release gesture using guessed screen
-                // coordinates alone. The left-side power control must be visually
-                // corroborated in this frame; otherwise both endpoints stay null.
-                val powerBarStart = if (leftPowerControl) PointF(powerX, powerStartY) else null
-                val powerBarEnd = if (leftPowerControl) PointF(powerX, powerEndY) else null
+                // Use the visually located control strip, not an estimated fraction
+                // of the table's left margin, for the actual power gesture.
+                val powerBarStart = leftPowerControlX?.let { PointF(it * sx + offsetX, powerStartY) }
+                val powerBarEnd = leftPowerControlX?.let { PointF(it * sx + offsetX, powerEndY) }
                 return Frame(
                     translated,
                     translatedCue,
@@ -955,7 +1041,7 @@ class GameAssistAccessibilityService : AccessibilityService() {
             }
         }
 
-        private fun hasVerticalControlStrip(
+        private fun findVerticalControlStrip(
             px: IntArray,
             w: Int,
             h: Int,
@@ -963,15 +1049,22 @@ class GameAssistAccessibilityService : AccessibilityService() {
             toX: Int,
             fromY: Int,
             toY: Int
-        ): Boolean {
-            if (toX - fromX < 8 || toY - fromY < 20) return false
-            val xStep = max(1, (toX - fromX) / 42)
-            val yStep = max(1, (toY - fromY) / 96)
-            for (x in fromX.coerceAtLeast(0) until toX.coerceAtMost(w) step xStep) {
+        ): Float? {
+            if (toX - fromX < 8 || toY - fromY < 20) return null
+            val xStart = fromX.coerceAtLeast(0)
+            val xEnd = toX.coerceAtMost(w)
+            val yStart = fromY.coerceAtLeast(0)
+            val yEnd = toY.coerceAtMost(h - 1)
+            if (xEnd - xStart < 8 || yEnd - yStart < 20) return null
+            val xStep = max(1, (xEnd - xStart) / 72)
+            val yStep = max(1, (yEnd - yStart) / 128)
+            var bestX = -1
+            var bestScore = 0
+            for (x in xStart until xEnd step xStep) {
                 var transitions = 0
                 var textured = 0
                 var previous = -1
-                for (y in fromY.coerceAtLeast(0)..toY.coerceAtMost(h - 1) step yStep) {
+                for (y in yStart..yEnd step yStep) {
                     val color = px[y * w + x]
                     val luminance = (Color.red(color) * .30f +
                         Color.green(color) * .59f + Color.blue(color) * .11f).toInt()
@@ -979,10 +1072,19 @@ class GameAssistAccessibilityService : AccessibilityService() {
                     if (luminance in 48..226) textured++
                     previous = luminance
                 }
-                if (transitions >= 10 && textured >= 12) return true
+                val score = transitions + textured / 3
+                if (transitions >= 10 && textured >= 12 && score > bestScore) {
+                    bestScore = score
+                    bestX = x
+                }
             }
-            return false
+            return if (bestX >= 0) bestX.toFloat() else null
         }
+
+        private fun emptyFrame(status: String): Frame = Frame(
+            emptyList(), null, false, false, 0f, status, 0, false,
+            null, null, null, null, 0f, 0f
+        )
 
         private fun darkFraction(px: IntArray, w: Int, h: Int, center: PointF, radius: Int): Float {
             val cx = center.x.toInt()
@@ -1092,15 +1194,17 @@ class GameAssistAccessibilityService : AccessibilityService() {
 
         private fun isFelt(c: Int): Boolean {
             val r = Color.red(c); val g = Color.green(c); val b = Color.blue(c)
-            return (g > r * 1.06 && g > b * .86 && g in 38..244) ||
-                (b > r * 1.12 && g > r * 1.08 && b > 38 && g > 45)
+            // Support darker blue and green table themes without accepting neutral UI chrome as felt.
+            return (g > r * 1.04 && g > b * .82 && g in 25..246) ||
+                (b > r * 1.10 && g > r * 1.05 && b > 28 && g > 24)
         }
 
         private fun ballPixel(c: Int): Boolean {
             val r = Color.red(c); val g = Color.green(c); val b = Color.blue(c)
             val high = max(r, max(g, b)); val low = min(r, min(g, b))
             val light = (r + g + b) / 3
-            return light > 82 && (high - low > 24 || light > 188)
+            // Include the black 8-ball and dark solid balls; size/shape filtering later removes most table texture.
+            return light > 24 && (high - low > 16 || light > 178)
         }
 
         private fun largestFelt(mask: ByteArray, w: Int, h: Int): Bounds? {
@@ -1120,7 +1224,11 @@ class GameAssistAccessibilityService : AccessibilityService() {
                         if (x > 0) i - 1 else -1,
                         if (x + 1 < w) i + 1 else -1,
                         if (y > 0) i - w else -1,
-                        if (y + 1 < h) i + w else -1
+                        if (y + 1 < h) i + w else -1,
+                        if (x > 0 && y > 0) i - w - 1 else -1,
+                        if (x + 1 < w && y > 0) i - w + 1 else -1,
+                        if (x > 0 && y + 1 < h) i + w - 1 else -1,
+                        if (x + 1 < w && y + 1 < h) i + w + 1 else -1
                     )
                     for (n in neighbours) if (n >= 0 && mask[n].toInt() != 0 && seen[n].toInt() == 0) {
                         seen[n] = 1; queue[tail++] = n
@@ -1157,7 +1265,11 @@ class GameAssistAccessibilityService : AccessibilityService() {
                         if (x > l) i - 1 else -1,
                         if (x < r) i + 1 else -1,
                         if (y > t) i - w else -1,
-                        if (y < b) i + w else -1
+                        if (y < b) i + w else -1,
+                        if (x > l && y > t) i - w - 1 else -1,
+                        if (x < r && y > t) i - w + 1 else -1,
+                        if (x > l && y < b) i + w - 1 else -1,
+                        if (x < r && y < b) i + w + 1 else -1
                     )
                     for (n in neighbours) if (n >= 0 && mask[n].toInt() != 0 && seen[n].toInt() == 0) {
                         seen[n] = 1; queue[tail++] = n
@@ -1280,10 +1392,12 @@ private class AssistControlPanel(context: android.content.Context) : View(contex
     private var trajectory = false
     private var autoPlay = false
     private var autoQueue = false
+    private var status = "Waiting for game screen"
 
-    fun update(eightBall: Boolean, trajectory: Boolean, autoPlay: Boolean, autoQueue: Boolean) {
+    fun update(eightBall: Boolean, trajectory: Boolean, autoPlay: Boolean, autoQueue: Boolean, status: String) {
         this.eightBall = eightBall; this.trajectory = trajectory
         this.autoPlay = autoPlay; this.autoQueue = autoQueue
+        this.status = status
         postInvalidate()
     }
 
@@ -1297,9 +1411,11 @@ private class AssistControlPanel(context: android.content.Context) : View(contex
         canvas.drawText("SNAKE ENGINE", 13f*d, 22f*d, label)
         muted.textSize = 8f*d
         canvas.drawText(if (eightBall) "8 BALL POOL CONTROLS" else "CARROM POOL CONTROLS", 13f*d, 35f*d, muted)
-        drawRow(canvas, 40f*d, "Trajectory lines", trajectory, eightBall)
-        drawRow(canvas, 76f*d, "Auto Play", autoPlay, eightBall)
-        drawRow(canvas, 112f*d, "Auto Queue", autoQueue, true)
+        muted.textSize = 7.5f*d
+        canvas.drawText(status.take(35), 13f*d, 48f*d, muted)
+        drawRow(canvas, 70f*d, "Trajectory lines", trajectory, eightBall)
+        drawRow(canvas, 106f*d, "Auto Play", autoPlay, eightBall)
+        drawRow(canvas, 142f*d, "Auto Queue", autoQueue, true)
         canvas.drawText("Drag panel to reposition", 13f*d, height-7f*d, muted)
     }
 
