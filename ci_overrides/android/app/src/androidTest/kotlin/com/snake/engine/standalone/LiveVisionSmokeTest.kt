@@ -5,11 +5,16 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.PointF
-import android.test.InstrumentationTestCase
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
 
 /** Regression test for the same bitmap vision code used by the live Accessibility service. */
-class LiveVisionSmokeTest : InstrumentationTestCase() {
-    fun testSyntheticPoolTableProducesMatchAndTrajectoryPaths() {
+@RunWith(AndroidJUnit4::class)
+class LiveVisionSmokeTest {
+    @Test
+    fun syntheticPoolTableProducesMatchAndTrajectoryPaths() {
         val bitmap = Bitmap.createBitmap(520, 312, Bitmap.Config.ARGB_8888)
         try {
             val canvas = Canvas(bitmap)
