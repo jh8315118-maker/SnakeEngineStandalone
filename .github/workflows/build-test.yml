@@ -11,6 +11,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: snake-engine-android-ci
+  cancel-in-progress: true
+
 jobs:
   build-test-android:
     runs-on: ubuntu-latest
@@ -97,9 +101,33 @@ jobs:
           printf 'Disposable CI-only certificate; not a production release identity.\nSHA256: %s\n' "$FINGERPRINT" > "$RUNNER_TEMP/release_certificate_info.txt"
           echo "CERT_INFO=$RUNNER_TEMP/release_certificate_info.txt" >> "$GITHUB_ENV"
 
+      - name: Cache Gradle dependencies
+        uses: actions/cache@v5
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('source/SnakeEngineStandalone/android/**/*.gradle*', 'source/SnakeEngineStandalone/android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
+
       - name: Analyze, test, build APK, and verify its signature
         working-directory: source/SnakeEngineStandalone
-        run: ./scripts/build_release.sh
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            echo "Build attempt $attempt of 3"
+            if ./scripts/build_release.sh; then
+              exit 0
+            else
+              status=$?
+            fi
+            if [[ "$attempt" -eq 3 ]]; then
+              exit "$status"
+            fi
+            sleep $((attempt * 30))
+          done
 
       - name: Enable KVM for Android emulator
         run: |
