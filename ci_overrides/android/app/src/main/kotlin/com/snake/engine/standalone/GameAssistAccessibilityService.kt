@@ -298,15 +298,24 @@ class GameAssistAccessibilityService : AccessibilityService() {
     private fun refreshControlPanel() {
         val view = controlPanel ?: return
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+        val autoPlay = prefs.getBoolean("auto_play_enabled", false)
+        val autoQueue = prefs.getBoolean("auto_queue_enabled", false)
+        // Show the status of the enabled tool, not always the match detector.
+        // Previously the 8 Ball Pool panel hid Auto Play / Auto Queue feedback.
+        val statusKey = when {
+            foregroundPackage == carromPackage -> "auto_queue_status"
+            autoPlay -> "auto_play_status"
+            autoQueue -> "auto_queue_status"
+            else -> "match_status"
+        }
+        val status = prefs.getString(statusKey, "Waiting for game screen")
+            ?: "Waiting for game screen"
         view.update(
             foregroundPackage == gamePackage,
             prefs.getBoolean(KEY_ENABLED, false),
-            prefs.getBoolean("auto_play_enabled", false),
-            prefs.getBoolean("auto_queue_enabled", false),
-            prefs.getString(
-                if (foregroundPackage == carromPackage) "auto_queue_status" else "match_status",
-                "Waiting for game screen"
-            ) ?: "Waiting for game screen"
+            autoPlay,
+            autoQueue,
+            status
         )
     }
 
@@ -325,11 +334,20 @@ class GameAssistAccessibilityService : AccessibilityService() {
         }
         if (key == "auto_queue_enabled") {
             handler.removeCallbacks(queuePoll)
-            if (next && (foregroundPackage == gamePackage || foregroundPackage == carromPackage)) handler.post(queuePoll)
-            else {
+            if (next && (foregroundPackage == gamePackage || foregroundPackage == carromPackage)) {
+                lastQueueSignature = null
+                recordAutomationStatus("auto_queue_status", "Enabled · scanning for a matchmaking control")
+                handler.post(queuePoll)
+            } else {
                 lastQueueSignature = null
                 if (!next) recordAutomationStatus("auto_queue_status", "Disabled from in-game panel")
             }
+        } else if (key == "auto_play_enabled") {
+            recordAutomationStatus(
+                "auto_play_status",
+                if (next) "Enabled · waiting for a confirmed match and your turn"
+                else "Disabled from in-game panel"
+            )
         }
     }
 
@@ -493,6 +511,55 @@ class GameAssistAccessibilityService : AccessibilityService() {
         }
     }
 
+    private fun normalizeQueueLabel(value: String): String =
+        value.lowercase(Locale.US)
+            .replace(Regex("[^a-z0-9 ]"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+
+    /**
+     * OCR sometimes returns a two-word button as two separate lines
+     * (for example, "Find" and "Opponent"). Merge only adjacent, aligned
+     * lines so the matcher can still require an explicit, whitelisted label.
+     */
+    private fun queueTextCandidates(lines: List<ScreenText>): List<ScreenText> {
+        val candidates = lines.toMutableList()
+        for (i in lines.indices) {
+            for (j in i + 1 until lines.size) {
+                val a = lines[i]
+                val b = lines[j]
+                val overlapX = (min(a.bounds.right, b.bounds.right) -
+                    max(a.bounds.left, b.bounds.left)).coerceAtLeast(0)
+                val overlapY = (min(a.bounds.bottom, b.bounds.bottom) -
+                    max(a.bounds.top, b.bounds.top)).coerceAtLeast(0)
+                val gapX = max(0, max(a.bounds.left, b.bounds.left) -
+                    min(a.bounds.right, b.bounds.right))
+                val gapY = max(0, max(a.bounds.top, b.bounds.top) -
+                    min(a.bounds.bottom, b.bounds.bottom))
+                val minWidth = min(a.bounds.width(), b.bounds.width()).coerceAtLeast(1)
+                val minHeight = min(a.bounds.height(), b.bounds.height()).coerceAtLeast(1)
+                val maxHeight = max(a.bounds.height(), b.bounds.height()).coerceAtLeast(1)
+                val sameRow = overlapY >= minHeight * .35f && gapX <= maxHeight * 1.8f
+                val sameColumn = overlapX >= minWidth * .35f && gapY <= maxHeight * 1.8f
+                if (!sameRow && !sameColumn) continue
+
+                val ordered = if (sameRow) {
+                    listOf(a, b).sortedBy { it.bounds.left }
+                } else {
+                    listOf(a, b).sortedBy { it.bounds.top }
+                }
+                val mergedBounds = Rect(ordered.first().bounds).apply {
+                    union(ordered.last().bounds)
+                }
+                candidates.add(ScreenText(
+                    "${ordered[0].text} ${ordered[1].text}",
+                    mergedBounds
+                ))
+            }
+        }
+        return candidates
+    }
+
     private fun attemptAutoQueueFromText(lines: List<ScreenText>, offsetX: Int, offsetY: Int) {
         if (!autoQueueEnabled()) return
         if (lines.isEmpty()) {
@@ -504,13 +571,9 @@ class GameAssistAccessibilityService : AccessibilityService() {
         } else {
             setOf("find opponent", "find match", "quick play", "join table")
         }
-        fun normalize(value: String) = value.lowercase(Locale.US)
-            .replace(Regex("[^a-z0-9 ]"), " ")
-            .replace(Regex("\\s+"), " ")
-            .trim()
 
-        val candidate = lines.mapNotNull { line ->
-            val label = normalize(line.text)
+        val candidate = queueTextCandidates(lines).mapNotNull { line ->
+            val label = normalizeQueueLabel(line.text)
             if (label in allowed) line to label else null
         }.sortedBy { (_, label) ->
             when (label) {
@@ -582,7 +645,7 @@ class GameAssistAccessibilityService : AccessibilityService() {
                 refreshControlPanel()
                 triggerAutoPlay(frame)
                 schedule()
-            } else {
+            } else if (foregroundPackage != gamePackage) {
                 getSharedPreferences(PREFS, MODE_PRIVATE).edit()
                     .putBoolean("match_detected", false)
                     .putFloat("match_confidence", 0f)
@@ -592,7 +655,21 @@ class GameAssistAccessibilityService : AccessibilityService() {
                     .putString("diagnostic_status", "8 Ball Pool is not foreground")
                     .apply()
                 refreshControlPanel()
-                if (!assistActive || foregroundPackage != gamePackage) clearOverlay()
+                clearOverlay()
+            } else {
+                // Auto Queue can capture the game while Live Assist is off.
+                // Do not overwrite the 8 Ball Pool state with the false claim
+                // that the game is no longer foreground.
+                getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                    .putBoolean("match_detected", false)
+                    .putFloat("match_confidence", 0f)
+                    .putString("match_status", "Live Assist is disabled")
+                    .putInt("match_ball_count", 0)
+                    .putBoolean("aim_line_detected", false)
+                    .putString("diagnostic_status", "Live Assist is disabled")
+                    .apply()
+                refreshControlPanel()
+                clearOverlay()
             }
         }
     }
@@ -733,13 +810,15 @@ class GameAssistAccessibilityService : AccessibilityService() {
                 for (i in 0 until node.childCount) node.getChild(i)?.let(queue::add)
                 continue
             }
-            val label = (node.text?.toString() ?: node.contentDescription?.toString() ?: "")
-                .trim().lowercase(Locale.US)
-            if (label.isNotEmpty()) {
+            val rawLabel = (node.text?.toString() ?: node.contentDescription?.toString() ?: "")
+                .trim()
+            val label = normalizeQueueLabel(rawLabel)
+            if (rawLabel.isNotEmpty()) {
                 labels.add(label)
                 val rect = Rect()
                 node.getBoundsInScreen(rect)
-                if (!rect.isEmpty) screenText.add(ScreenText(label, rect))
+                // Keep raw text for currency-symbol checks.
+                if (!rect.isEmpty) screenText.add(ScreenText(rawLabel, rect))
             }
             if (chosen == null && label in allowed && node.isEnabled) {
                 val targetBounds = Rect()
