@@ -37,7 +37,7 @@ main_path = Path("source/SnakeEngineStandalone/lib/main.dart")
 main_source = main_path.read_text()
 if "widgets/license_gate.dart" not in main_source:
     main_source = main_source.replace(
-        "import 'screens/home_screen.dart';\\n",
+        "import 'screens/home_screen.dart';\n",
         "import 'screens/home_screen.dart';\\nimport 'widgets/license_gate.dart';\\n",
         1,
     )
