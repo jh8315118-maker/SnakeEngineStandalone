@@ -11,10 +11,10 @@
 
 ## Implemented source
 
-- Cloudflare Worker API: \`server/src/index.ts\`
-- D1 schema: \`server/schema.sql\`
-- Browser admin UI: \`web/admin/index.html\`
-- Flutter activation client and secure installation identity: \`ci_overrides/lib/services/license_service.dart\`
+- Cloudflare Worker API: `server/src/index.ts`
+- D1 schema: `server/schema.sql`
+- Browser admin UI: `web/admin/index.html`
+- Flutter activation client and secure installation identity: `ci_overrides/lib/services/license_service.dart`
 - App gate revalidates on startup, resume, and once per minute while foregrounded.
 - Admin endpoints support create/list/revoke/reset-device. Customer endpoints support activate/validate.
 - Raw keys are returned only at creation; D1 stores HMAC-SHA-256 key hashes and masked values.
@@ -34,13 +34,13 @@ The app must not contain the admin secret or key-signing secret. Key creation an
 
 ## API
 
-- \`POST /admin/keys\` — create key(s), expiry, note; admin-only.
-- \`GET /admin/keys\` — list metadata, masked keys only.
-- \`POST /admin/keys/{id}/revoke\` — revoke.
-- \`POST /admin/keys/{id}/reset-device\` — clear binding after admin confirmation.
-- \`POST /v1/activate\` — atomically bind an unbound key to the supplied installation identity, accept the same installation, reject another installation, expired, or revoked key.
-- \`POST /v1/validate\` — verify the signed entitlement and current server-side key status.
+- `POST /admin/keys` — create key(s), expiry, note; admin-only.
+- `GET /admin/keys` — list metadata, masked keys only.
+- `POST /admin/keys/{id}/revoke` — revoke.
+- `POST /admin/keys/{id}/reset-device` — clear binding after admin confirmation.
+- `POST /v1/activate` — atomically bind an unbound key to the supplied installation identity, accept the same installation, reject another installation, expired, or revoked key.
+- `POST /v1/validate` — verify the signed entitlement and current server-side key status.
 
 ## Deployment and release status
 
-The API and app client are implemented in source, but the service is not live yet. Deployment requires a Cloudflare D1 database ID in \`server/wrangler.toml\`, Worker secrets \`ADMIN_TOKEN\`, \`KEY_PEPPER\`, and \`ENTITLEMENT_SECRET\`, a deployed Worker HTTPS URL, and that URL entered into the app and admin page. No production admin secret or signing secret is committed. The CI pipeline type-checks the Worker; a live D1 integration test and production deployment remain outstanding.
+The API and app client are implemented in source, but the service is not live yet. Deployment requires a Cloudflare D1 database ID in `server/wrangler.toml`, Worker secrets `ADMIN_TOKEN`, `KEY_PEPPER`, and `ENTITLEMENT_SECRET`, a deployed Worker HTTPS URL, and that URL entered into the app and admin page. No production admin secret or signing secret is committed. The CI pipeline runs seven Worker API tests against an in-memory D1 test double and type-checks the Worker. These tests cover public health, administrator authorization, 1-day and no-expiry key creation, one-installation binding, rejection of a second installation, entitlement validation, device reset, revocation, expiry, and masked-only key listing. A live D1 integration test and production deployment remain outstanding.
