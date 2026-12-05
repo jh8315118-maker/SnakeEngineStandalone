@@ -74,29 +74,27 @@ jobs:
       - name: Configure persistent release signing key
         working-directory: source/SnakeEngineStandalone
         env:
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          SNAKE_ENGINE_RELEASE_BUNDLE_B64: ${{ secrets.SNAKE_ENGINE_RELEASE_BUNDLE_B64 }}
         shell: bash
         run: |
           set -euo pipefail
-          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
-            if [[ -z "${!name:-}" ]]; then
-              echo "ERROR: Required GitHub Actions secret $name is not configured." >&2
-              exit 2
-            fi
-          done
-          mkdir -p android/app
-          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/snake-engine-release.p12
-          test -s android/app/snake-engine-release.p12
-          cat > android/key.properties <<EOF
-          storePassword=$ANDROID_KEYSTORE_PASSWORD
-          keyPassword=$ANDROID_KEY_PASSWORD
-          keyAlias=$ANDROID_KEY_ALIAS
-          storeFile=app/snake-engine-release.p12
-          EOF
-          CERT_FINGERPRINT="$(keytool -list -v -keystore android/app/snake-engine-release.p12 -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" | awk -F': ' '/SHA256:/{print $2; exit}')"
+          if [[ -z "${SNAKE_ENGINE_RELEASE_BUNDLE_B64:-}" ]]; then
+            echo "ERROR: GitHub Actions secret SNAKE_ENGINE_RELEASE_BUNDLE_B64 is not configured." >&2
+            exit 2
+          fi
+          BUNDLE="$RUNNER_TEMP/snake-engine-release-signing.zip"
+          printf '%s' "$SNAKE_ENGINE_RELEASE_BUNDLE_B64" | base64 --decode > "$BUNDLE"
+          test -s "$BUNDLE"
+          unzip -q "$BUNDLE" -d android
+          test -s android/key.properties
+          STORE_FILE="$(awk -F= '$1 == "storeFile" {sub(/^storeFile=/, ""); print; exit}' android/key.properties | tr -d '\r')"
+          STORE_PASSWORD="$(awk -F= '$1 == "storePassword" {sub(/^storePassword=/, ""); print; exit}' android/key.properties | tr -d '\r')"
+          KEY_ALIAS="$(awk -F= '$1 == "keyAlias" {sub(/^keyAlias=/, ""); print; exit}' android/key.properties | tr -d '\r')"
+          test -n "$STORE_FILE"
+          test -n "$STORE_PASSWORD"
+          test -n "$KEY_ALIAS"
+          test -s "android/$STORE_FILE"
+          CERT_FINGERPRINT="$(keytool -list -v -keystore "android/$STORE_FILE" -storepass "$STORE_PASSWORD" -alias "$KEY_ALIAS" | awk -F': ' '/SHA256:/{print $2; exit}')"
           test -n "$CERT_FINGERPRINT"
           printf 'SHA256: %s\n' "$CERT_FINGERPRINT" > "$RUNNER_TEMP/release_certificate_info.txt"
           echo "CERT_INFO=$RUNNER_TEMP/release_certificate_info.txt" >> "$GITHUB_ENV"
