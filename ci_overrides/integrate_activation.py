@@ -109,12 +109,10 @@ if len(activity_files) != 1:
     raise SystemExit(f"Expected exactly one MainActivity.kt, found {len(activity_files)}")
 activity_path = activity_files[0]
 activity = activity_path.read_text()
-print("=== ORIGINAL_MAIN_ACTIVITY_BEGIN ===")
-print(activity)
-print("=== ORIGINAL_MAIN_ACTIVITY_END ===")
 channel_name = "com.snake.engine.standalone/game_detection"
+
 if channel_name not in activity:
-    imports = [
+    required_imports = [
         "import android.app.AppOpsManager",
         "import android.app.usage.UsageEvents",
         "import android.app.usage.UsageStatsManager",
@@ -128,12 +126,71 @@ if channel_name not in activity:
     package_match = re.search(r"(?m)^package [^\n]+\n", activity)
     if not package_match:
         raise SystemExit("MainActivity.kt has no package declaration")
-    missing = [item for item in imports if item not in activity]
-    activity = activity[:package_match.end()] + "\n" + "\n".join(missing) + activity[package_match.end():]
+    missing_imports = [item for item in required_imports if item not in activity]
+    activity = activity[:package_match.end()] + "\n" + "\n".join(missing_imports) + activity[package_match.end():]
 
-    body = '''
-    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
-        super.configureFlutterEngine(flutterEngine)
+    class_match = re.search(
+        r"class\s+MainActivity\s*:\s*FlutterActivity\s*\(\s*\)\s*\{",
+        activity,
+    )
+    if not class_match:
+        raise SystemExit("Could not safely locate the MainActivity class body")
+
+    def matching_brace(source: str, opening: int) -> int:
+        depth = 0
+        state = "code"
+        index = opening
+        while index < len(source):
+            if state == "code":
+                if source.startswith("//", index):
+                    state = "line"
+                    index += 2
+                    continue
+                if source.startswith("/*", index):
+                    state = "block"
+                    index += 2
+                    continue
+                if source.startswith('"""', index):
+                    state = "triple"
+                    index += 3
+                    continue
+                char = source[index]
+                if char == '"':
+                    state = "string"
+                elif char == "'":
+                    state = "char"
+                elif char == "{":
+                    depth += 1
+                elif char == "}":
+                    depth -= 1
+                    if depth == 0:
+                        return index
+            elif state == "line":
+                if source[index] == "\n":
+                    state = "code"
+            elif state == "block":
+                if source.startswith("*/", index):
+                    state = "code"
+                    index += 2
+                    continue
+            elif state == "triple":
+                if source.startswith('"""', index):
+                    state = "code"
+                    index += 3
+                    continue
+            elif state in ("string", "char"):
+                if source[index] == "\\":
+                    index += 2
+                    continue
+                if (state == "string" and source[index] == '"') or (state == "char" and source[index] == "'"):
+                    state = "code"
+            index += 1
+        raise SystemExit("Could not match Kotlin braces in MainActivity.kt")
+
+    class_open = activity.find("{", class_match.start(), class_match.end())
+    class_close = matching_brace(activity, class_open)
+
+    channel_setup = '''
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.snake.engine.standalone/game_detection")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -146,8 +203,44 @@ if channel_name not in activity:
                     else -> result.notImplemented()
                 }
             }
+'''
+    configure_match = re.search(
+        r"override\s+fun\s+configureFlutterEngine\s*\(\s*(\w+)\s*:\s*FlutterEngine\s*\)\s*\{",
+        activity[class_open:class_close],
+    )
+    if configure_match:
+        method_start = class_open + configure_match.start()
+        method_open = activity.find("{", method_start, class_close)
+        method_close = matching_brace(activity, method_open)
+        method_body = activity[method_open + 1:method_close]
+        super_match = re.search(r"super\.configureFlutterEngine\(\s*(\w+)\s*\)", method_body)
+        if super_match:
+            insert_at = method_open + 1 + super_match.end()
+            newline_at = activity.find("\n", insert_at, method_close)
+            if newline_at >= 0:
+                insert_at = newline_at + 1
+        else:
+            insert_at = method_open + 1
+        activity = activity[:insert_at] + channel_setup + activity[insert_at:]
+    else:
+        configure_method = '''
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+''' + channel_setup + '''
     }
 
+'''
+        activity = activity[:class_close] + configure_method + activity[class_close:]
+
+    # Recalculate the class closing brace after inserting the channel handler.
+    class_match = re.search(
+        r"class\s+MainActivity\s*:\s*FlutterActivity\s*\(\s*\)\s*\{",
+        activity,
+    )
+    class_open = activity.find("{", class_match.start(), class_match.end())
+    class_close = matching_brace(activity, class_open)
+
+    helpers = '''
     private fun hasUsageAccess(): Boolean {
         val appOps = getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
         return appOps.checkOpNoThrow(
@@ -179,9 +272,7 @@ if channel_name not in activity:
         }
         return if (newestEventWasForeground) newestPackage else null
     }
+
 '''
-    class_pattern = re.compile(r"class\s+MainActivity\s*:\s*FlutterActivity\s*\(\s*\)\s*(?:\{\s*\})?")
-    if not class_pattern.search(activity):
-        raise SystemExit("MainActivity is not the expected FlutterActivity subclass; refusing unsafe rewrite")
-    activity = class_pattern.sub("class MainActivity : FlutterActivity() {\n" + body + "\n}", activity, count=1)
+    activity = activity[:class_close] + helpers + activity[class_close:]
     activity_path.write_text(activity)
