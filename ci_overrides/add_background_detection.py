@@ -394,14 +394,40 @@ strings_path.write_text(strings)
 # The source ZIP's validator is intentionally strict about the standalone release.
 gradle_path = project / "android/app/build.gradle"
 gradle_source = gradle_path.read_text()
-if 'testInstrumentationRunner "android.test.InstrumentationTestRunner"' not in gradle_source:
-    if "defaultConfig {" not in gradle_source:
-        raise SystemExit("Could not locate Android defaultConfig for live-vision instrumentation tests")
+if 'testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"' not in gradle_source:
     gradle_source = gradle_source.replace(
-        "defaultConfig {",
-        'defaultConfig {\n        testInstrumentationRunner "android.test.InstrumentationTestRunner"',
-        1,
+        'testInstrumentationRunner "android.test.InstrumentationTestRunner"',
+        'testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"',
     )
+    if 'testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"' not in gradle_source:
+        if "defaultConfig {" not in gradle_source:
+            raise SystemExit("Could not locate Android defaultConfig for live-vision instrumentation tests")
+        gradle_source = gradle_source.replace(
+            "defaultConfig {",
+            'defaultConfig {\\n        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"',
+            1,
+        )
+
+test_dependencies = [
+    'androidTestImplementation "androidx.test:runner:1.7.0"',
+    'androidTestImplementation "androidx.test.ext:junit:1.3.0"',
+]
+for dependency in test_dependencies:
+    if dependency not in gradle_source:
+        if "dependencies {}" in gradle_source:
+            gradle_source = gradle_source.replace(
+                "dependencies {}",
+                "dependencies {\\n    " + dependency + "\\n}",
+                1,
+            )
+        elif "dependencies {" in gradle_source:
+            gradle_source = gradle_source.replace(
+                "dependencies {",
+                "dependencies {\\n    " + dependency,
+                1,
+            )
+        else:
+            raise SystemExit("Could not add AndroidX instrumentation dependency: " + dependency)
 
 ocr_dependency = 'implementation "com.google.mlkit:text-recognition:16.0.1"'
 if ocr_dependency not in gradle_source:
