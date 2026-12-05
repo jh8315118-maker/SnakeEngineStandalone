@@ -42,6 +42,8 @@ jobs:
           install -D ci_overrides/lib/engine/trajectory.dart "$PROJECT/lib/engine/trajectory.dart"
           install -D ci_overrides/lib/screens/practice_trajectory_screen.dart "$PROJECT/lib/screens/practice_trajectory_screen.dart"
           install -D ci_overrides/lib/screens/game_detection_screen.dart "$PROJECT/lib/screens/game_detection_screen.dart"
+          install -D ci_overrides/android/app/src/main/kotlin/com/snake/engine/standalone/GameAssistAccessibilityService.kt "$PROJECT/android/app/src/main/kotlin/com/snake/engine/standalone/GameAssistAccessibilityService.kt"
+          install -D ci_overrides/android/app/src/main/res/xml/game_assist_accessibility_service.xml "$PROJECT/android/app/src/main/res/xml/game_assist_accessibility_service.xml"
           install -D ci_overrides/test/trajectory_test.dart "$PROJECT/test/trajectory_test.dart"
           install -D ci_overrides/test/game_detection_screen_test.dart "$PROJECT/test/game_detection_screen_test.dart"
           install -D ci_overrides/android/app/src/main/AndroidManifest.xml "$PROJECT/android/app/src/main/AndroidManifest.xml"

@@ -226,6 +226,81 @@ if 'android:name=".GameDetectionService"' not in manifest:
     manifest = manifest.replace("    </application>", declaration + "    </application>", 1)
 manifest_path.write_text(manifest)
 
+if '"openLiveAssistSettings"' not in activity:
+    marker = '                    "shareApp" -> {'
+    if marker not in activity:
+        raise SystemExit("Could not locate shareApp MethodChannel branch for Live Assist")
+    operations = '''                    "isLiveAssistServiceEnabled" -> result.success(hasLiveAssistAccessibilityService())
+                    "openLiveAssistSettings" -> {
+                        startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                        result.success(true)
+                    }
+                    "isLiveAssistEnabled" -> result.success(
+                        getSharedPreferences("game_assist", Context.MODE_PRIVATE).getBoolean("enabled", false)
+                    )
+                    "setLiveAssistEnabled" -> {
+                        val value = call.argument<Boolean>("value")
+                        if (value == null) {
+                            result.error("INVALID_ARGUMENT", "value must be a boolean", null)
+                        } else {
+                            getSharedPreferences("game_assist", Context.MODE_PRIVATE)
+                                .edit().putBoolean("enabled", value).apply()
+                            result.success(true)
+                        }
+                    }
+'''
+    activity = activity.replace(marker, operations + marker, 1)
+
+if "private fun hasLiveAssistAccessibilityService()" not in activity:
+    helper = '''
+    private fun hasLiveAssistAccessibilityService(): Boolean {
+        val enabledServices = android.provider.Settings.Secure.getString(
+            contentResolver,
+            android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+        ) ?: return false
+        val target = android.content.ComponentName(this, GameAssistAccessibilityService::class.java)
+        return enabledServices.split(':').any {
+            android.content.ComponentName.unflattenFromString(it) == target
+        }
+    }
+
+'''
+    close = activity.rfind("\n}")
+    if close < 0:
+        raise SystemExit("Could not locate MainActivity closing brace")
+    activity = activity[:close] + "\n" + helper + activity[close:]
+
+if 'android:name=".GameAssistAccessibilityService"' not in manifest:
+    accessibility_declaration = '''        <service
+            android:name=".GameAssistAccessibilityService"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/game_assist_accessibility_service" />
+        </service>
+'''
+    manifest = manifest.replace("    </application>", accessibility_declaration + "    </application>", 1)
+manifest_path.write_text(manifest)
+activity_path.write_text(activity)
+
+xml_dir = project / "android/app/src/main/res/xml"
+xml_dir.mkdir(parents=True, exist_ok=True)
+accessibility_xml = Path("ci_overrides/android/app/src/main/res/xml/game_assist_accessibility_service.xml").read_text()
+(xml_dir / "game_assist_accessibility_service.xml").write_text(accessibility_xml)
+
+values_dir = project / "android/app/src/main/res/values"
+values_dir.mkdir(parents=True, exist_ok=True)
+strings_path = values_dir / "strings.xml"
+strings = strings_path.read_text() if strings_path.exists() else '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n</resources>\n'
+if "live_assist_accessibility_description" not in strings:
+    description = '''    <string name="live_assist_accessibility_description">When enabled, Snake Engine reads the visible 8 Ball Pool screen on this device to estimate cue and ball positions and draw non-interactive trajectory guides. It does not control gameplay.</string>\n'''
+    strings = strings.replace("</resources>", description + "</resources>")
+strings_path.write_text(strings)
+
 # Keep the package version validator and Android upgrade metadata in sync.
 # The source ZIP's validator is intentionally strict about the standalone release.
 gradle_path = project / "android/app/build.gradle"
