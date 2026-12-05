@@ -35,10 +35,19 @@ class PracticeBall {
   final double radius;
 }
 
+class PracticePocket {
+  const PracticePocket({required this.id, required this.center, this.radius = 0.07});
+  final String id;
+  final Vec2 center;
+  final double radius;
+}
+
 class TrajectoryResult {
-  const TrajectoryResult(this.points, this.rebounds);
+  const TrajectoryResult(this.points, this.rebounds, {this.pocketed = false, this.pocketId});
   final List<Vec2> points;
   final int rebounds;
+  final bool pocketed;
+  final String? pocketId;
 }
 
 class ShotPrediction {
@@ -57,8 +66,59 @@ class ShotPrediction {
   final Vec2? ghostBallCenter;
   final List<Vec2> objectPath;
   final int objectRebounds;
+  final bool cuePocketed;
+  final bool objectPocketed;
 
   bool get hitObjectBall => targetBallId != null;
+}
+
+double _firstPocketDistance({
+  required Vec2 origin,
+  required Vec2 direction,
+  required List<PracticePocket> pockets,
+  required double ballRadius,
+}) {
+  var nearest = double.infinity;
+  for (final pocket in pockets) {
+    final usableRadius = pocket.radius - ballRadius;
+    if (usableRadius <= 0) continue;
+    final relative = origin - pocket.center;
+    final c = relative.dot(relative) - usableRadius * usableRadius;
+    if (c <= 0) return 0;
+    final b = 2 * relative.dot(direction);
+    final discriminant = b * b - 4 * c;
+    if (discriminant < 0) continue;
+    final distance = (-b - math.sqrt(discriminant)) / 2;
+    if (distance >= 0 && distance < nearest) nearest = distance;
+  }
+  return nearest;
+}
+
+String? _firstPocketId({
+  required Vec2 origin,
+  required Vec2 direction,
+  required List<PracticePocket> pockets,
+  required double ballRadius,
+  required double maxDistance,
+}) {
+  var nearest = double.infinity;
+  String? id;
+  for (final pocket in pockets) {
+    final usableRadius = pocket.radius - ballRadius;
+    if (usableRadius <= 0) continue;
+    final relative = origin - pocket.center;
+    final c = relative.dot(relative) - usableRadius * usableRadius;
+    if (c <= 0) return pocket.id;
+    final b = 2 * relative.dot(direction);
+    final discriminant = b * b - 4 * c;
+    if (discriminant < 0) continue;
+    final distance = (-b - math.sqrt(discriminant)) / 2;
+    if (distance >= 0 && distance < nearest && distance < maxDistance) {
+      nearest = distance;
+      id = pocket.id;
+    }
+  }
+  return id;
 }
 
 double _firstRailDistance({
@@ -88,6 +148,7 @@ TrajectoryResult traceRectangularTable({
   TableBounds bounds = const TableBounds(),
   double ballRadius = 0.012,
   int maxRebounds = 4,
+  List<PracticePocket> pockets = const [],
 }) {
   if (ballRadius < 0) throw ArgumentError.value(ballRadius, 'ballRadius');
   final minX = bounds.left + ballRadius;
@@ -115,9 +176,32 @@ TrajectoryResult traceRectangularTable({
         : d.y < -1e-10
             ? (minY - p.y) / d.y
             : double.infinity;
-    final t = math.min(tx, ty);
-    if (!t.isFinite || t < 0) break;
-    p = p + d * t;
+    final railDistance = math.min(tx, ty);
+    if (!railDistance.isFinite || railDistance < 0) break;
+    final pocketDistance = _firstPocketDistance(
+      origin: p,
+      direction: d,
+      pockets: pockets,
+      ballRadius: ballRadius,
+    );
+    if (pocketDistance < railDistance) {
+      p = p + d * pocketDistance;
+      points.add(p);
+      final pocketId = _firstPocketId(
+        origin: points[points.length - 2],
+        direction: d,
+        pockets: pockets,
+        ballRadius: ballRadius,
+        maxDistance: railDistance,
+      );
+      return TrajectoryResult(
+        List.unmodifiable(points),
+        rebounds,
+        pocketed: true,
+        pocketId: pocketId,
+      );
+    }
+    p = p + d * railDistance;
     points.add(p);
     if (step == limit) break;
     if ((tx - ty).abs() < 1e-8) {
@@ -146,6 +230,7 @@ ShotPrediction predictPracticeShot({
   TableBounds bounds = const TableBounds(),
   double cueRadius = 0.012,
   int maxRebounds = 4,
+  List<PracticePocket> pockets = const [],
 }) {
   if (cueRadius <= 0) throw ArgumentError.value(cueRadius, 'cueRadius');
   final d = direction.normalized();
@@ -198,8 +283,13 @@ ShotPrediction predictPracticeShot({
       bounds: bounds,
       ballRadius: cueRadius,
       maxRebounds: maxRebounds,
+      pockets: pockets,
     );
-    return ShotPrediction(cuePath: cuePath.points, cueRebounds: cuePath.rebounds);
+    return ShotPrediction(
+      cuePath: cuePath.points,
+      cueRebounds: cuePath.rebounds,
+      cuePocketed: cuePath.pocketed,
+    );
   }
 
   final ghostCenter = cueCenter + d * hitDistance;
@@ -216,6 +306,7 @@ ShotPrediction predictPracticeShot({
           bounds: bounds,
           ballRadius: cueRadius,
           maxRebounds: maxRebounds,
+          pockets: pockets,
         );
   final objectPath = traceRectangularTable(
     origin: hit.center,
@@ -223,6 +314,7 @@ ShotPrediction predictPracticeShot({
     bounds: bounds,
     ballRadius: hit.radius,
     maxRebounds: maxRebounds,
+    pockets: pockets,
   );
 
   return ShotPrediction(
@@ -232,5 +324,7 @@ ShotPrediction predictPracticeShot({
     ghostBallCenter: ghostCenter,
     objectPath: objectPath.points,
     objectRebounds: objectPath.rebounds,
+    cuePocketed: cuePath.pocketed,
+    objectPocketed: objectPath.pocketed,
   );
 }
