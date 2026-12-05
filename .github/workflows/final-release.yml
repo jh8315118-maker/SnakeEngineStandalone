@@ -49,6 +49,7 @@ jobs:
           install -D ci_overrides/android/app/src/main/res/drawable/launch_background.xml "$PROJECT/android/app/src/main/res/drawable/launch_background.xml"
           install -D ci_overrides/android/app/src/main/res/drawable-v21/launch_background.xml "$PROJECT/android/app/src/main/res/drawable-v21/launch_background.xml"
           patch -p1 -d "$PROJECT" < ci_overrides/test_widget_test.patch
+          python3 ci_overrides/integrate_app_features.py
           chmod +x "$PROJECT/android/gradlew" "$PROJECT"/scripts/*.sh
 
       - name: Set up Java 17
