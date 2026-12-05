@@ -5,6 +5,7 @@ on:
     paths:
       - "SnakeEngineStandalone_PublicSource.zip"
       - ".github/workflows/**"
+      - "ci_overrides/**"
   workflow_dispatch:
 
 permissions:
@@ -27,6 +28,8 @@ jobs:
           test -s SnakeEngineStandalone_PublicSource.zip
           unzip -q SnakeEngineStandalone_PublicSource.zip -d source
           test -f source/SnakeEngineStandalone/pubspec.yaml
+          install -D ci_overrides/lib/screens/help_screen.dart source/SnakeEngineStandalone/lib/screens/help_screen.dart
+          install -D ci_overrides/lib/screens/settings_screen.dart source/SnakeEngineStandalone/lib/screens/settings_screen.dart
           chmod +x source/SnakeEngineStandalone/android/gradlew
           chmod +x source/SnakeEngineStandalone/scripts/*.sh
 
