@@ -204,7 +204,10 @@ class GameAssistAccessibilityService : AccessibilityService() {
                     val recognized = if (queueActive || assistActive) recognizeText(bitmap) else emptyList()
                     if (queueActive) attemptAutoQueueFromText(recognized, offsetX, offsetY)
                     val frame = if (assistActive) {
-                        Vision.analyze(bitmap, offsetX, offsetY, recognized)
+                        Vision.analyze(
+                            bitmap, offsetX, offsetY, recognized,
+                            getSharedPreferences(PREFS, MODE_PRIVATE).getString("auto_play_mode", "pro_fast") ?: "pro_fast"
+                        )
                     } else null
                     complete(frame, assistActive)
                 } catch (_: RuntimeException) {
@@ -584,7 +587,13 @@ class GameAssistAccessibilityService : AccessibilityService() {
     private object Vision {
         private data class Bounds(val left: Int, val top: Int, val right: Int, val bottom: Int, val area: Int)
 
-        fun analyze(source: Bitmap, offsetX: Int, offsetY: Int, screenText: List<ScreenText>): Frame? {
+        fun analyze(
+            source: Bitmap,
+            offsetX: Int,
+            offsetY: Int,
+            screenText: List<ScreenText>,
+            autoPlayMode: String
+        ): Frame? {
             val scale = min(1.0, 520.0 / source.width).toFloat()
             val bmp = if (scale < 0.999f) Bitmap.createScaledBitmap(
                 source, max(1, (source.width * scale).toInt()), max(1, (source.height * scale).toInt()), true
@@ -673,7 +682,7 @@ class GameAssistAccessibilityService : AccessibilityService() {
                 ).coerceIn(0f, 1f)
 
                 val direction = if (cue != null) aimDirection(px, w, h, table, cue, blobs) else null
-                val recommendedShot = if (cue != null && objects.isNotEmpty()) bestShot(cue, objects, table) else emptyList()
+                val recommendedShot = if (cue != null && objects.isNotEmpty()) bestShot(cue, objects, table, autoPlayMode) else emptyList()
                 val recommendedDirection = recommendedShot.firstOrNull()?.takeIf { it.size >= 2 }?.let { points ->
                     val dx = points[1].x - points[0].x
                     val dy = points[1].y - points[0].y
@@ -777,7 +786,12 @@ class GameAssistAccessibilityService : AccessibilityService() {
             return if (tested == 0) 0f else dark.toFloat() / tested
         }
 
-        private fun bestShot(cue: Blob, objects: List<Blob>, board: Bounds): List<List<PointF>> {
+        private fun bestShot(
+            cue: Blob,
+            objects: List<Blob>,
+            board: Bounds,
+            mode: String
+        ): List<List<PointF>> {
             val insetX = max(4f, (board.right - board.left) * .018f)
             val insetY = max(4f, (board.bottom - board.top) * .035f)
             val pockets = listOf(
@@ -817,7 +831,14 @@ class GameAssistAccessibilityService : AccessibilityService() {
                     val cdx = cueDx / cueDistance
                     val cdy = cueDy / cueDistance
                     val alignment = (cdx * odx + cdy * ody).coerceIn(-1f, 1f)
-                    val score = cueDistance + objectDistance * .62f + (1f - alignment) * 85f
+                    val score = when (mode) {
+                        // Advanced mode favors straighter cut geometry and a more direct route.
+                        "pro_player" -> cueDistance * .90f + objectDistance * .50f + (1f - alignment) * 170f
+                        // Fast mode strongly favors short travel paths for quicker turns.
+                        "fast_mode" -> cueDistance * .35f + objectDistance * 1.35f + (1f - alignment) * 45f
+                        // Pro Fast is the balanced default.
+                        else -> cueDistance + objectDistance * .62f + (1f - alignment) * 85f
+                    }
                     if (score < bestScore) {
                         bestScore = score
                         best = listOf(
