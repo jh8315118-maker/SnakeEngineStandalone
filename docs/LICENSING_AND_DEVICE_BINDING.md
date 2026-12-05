@@ -3,7 +3,9 @@
 ## Product behavior
 
 - A customer receives a human-copyable activation key.
-- The first successful activation binds that key to one app installation identity.
+- The app displays a copyable Device ID (a random app-installation UUID stored in Android secure storage; it is not an IMEI or hardware serial).
+- An administrator may pre-bind a key to a supplied Device ID at generation time; if no Device ID is supplied, the first successful activation binds the key.
+- A pre-bound key only activates on the matching installation identity.
 - Reinstalling the app or clearing its data may require an administrator reset; do not promise Android identifiers survive those operations.
 - A second installation is rejected unless the administrator explicitly resets the binding.
 - Keys support 1, 3, 7, 14, 30, 60, 90, 180, 365, and 730-day presets, custom whole-day validity from 1 to 3,650 days, or no expiry.
@@ -26,7 +28,7 @@ The app must not contain the admin secret or key-signing secret. Key creation an
 ## Admin console
 
 1. Enter the deployed HTTPS API URL and administrator bearer token.
-2. Generate one key or a batch; choose preset/custom expiry or no expiry and an optional note.
+2. Generate one key or a batch; choose preset/custom expiry or no expiry, an optional Device ID to pre-bind, and an optional note.
 3. Copy newly generated raw keys; they are not retrievable from the database later.
 4. Refresh the key list to view masked key, status, expiry, note, and device-bound state.
 5. Revoke a key or reset its device binding after confirmation.
@@ -34,7 +36,7 @@ The app must not contain the admin secret or key-signing secret. Key creation an
 
 ## API
 
-- `POST /admin/keys` — create key(s), expiry, note; admin-only.
+- `POST /admin/keys` — create key(s), expiry, optional Device ID lock, note; admin-only.
 - `GET /admin/keys` — list metadata, masked keys only.
 - `POST /admin/keys/{id}/revoke` — revoke.
 - `POST /admin/keys/{id}/reset-device` — clear binding after admin confirmation.
