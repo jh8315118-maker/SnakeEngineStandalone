@@ -1,7 +1,7 @@
 name: snake_engine_standalone
 description: Independent Snake Engine 2.2.6 Android recreation.
 publish_to: 'none'
-version: 2.2.6+4
+version: 2.2.6+5
 
 environment:
   sdk: '>=3.14.0 <4.0.0'
