@@ -45,6 +45,8 @@ The GitHub Actions emulator smoke test is not a substitute for this device test.
 - [ ] Move the cue ball position and confirm the path updates.
 - [ ] Confirm a first object-ball collision displays the ghost-ball contact and object path.
 - [ ] Change rebound count and confirm cushion reflections update.
+- [ ] Aim a path through a pocket opening and confirm the path stops at the pocket.
+- [ ] Check a grazing shot and confirm the preview remains responsive.
 - [ ] Rotate the phone only if the intended release supports it; otherwise confirm portrait lock.
 
 ## Report results

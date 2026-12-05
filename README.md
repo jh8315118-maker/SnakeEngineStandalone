@@ -8,7 +8,7 @@ An independent Android recreation based on the user-provided recovery source and
 - Recovered-style home dashboard and supported-game list
 - Installed-game detection, launch handoff, Play Store handoff, installed-only filtering, and local settings
 - Foreground-app detection for the supported game package allowlist through Android Usage Access
-- Offline billiards trajectory practice with object-ball contact, ghost-ball contact point, and idealized rebound prediction
+- Offline billiards trajectory practice with aspect-aware table geometry, first object-ball contact, ghost-ball contact point, cushion reflections, and six pocket openings
 - Android system share sheet, recovered help and community links
 - No user-facing key, account, activation, subscription, or licensing system
 
@@ -18,7 +18,7 @@ Foreground-app detection identifies a supported Android package from Usage Acces
 
 ## Trajectory boundary
 
-The practice model is clean-room geometry for an offline practice screen. It includes first object-ball collision, ghost-ball contact, ideal equal-mass collision paths, and rectangular cushion reflections. It does not currently model pockets, spin, throw, cloth friction, or game-specific table rules. It does not read or control another app.
+The practice model is clean-room geometry for an offline practice screen. It includes first object-ball collision, ghost-ball contact, ideal equal-mass collision paths, rectangular cushion reflections, and circular pocket entry detection. The power control is a visual preview only; it does not calculate speed or travel distance. Spin, throw, cloth friction, and game-specific table rules remain unmodeled. It does not read or control another app.
 
 ## Physical-device release checks
 
