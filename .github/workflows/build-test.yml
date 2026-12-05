@@ -32,8 +32,10 @@ jobs:
           node-version: "22"
       - name: Install Worker dependencies
         run: npm install
-      - name: Type-check licensing Worker
+      - name: Test and type-check licensing Worker
         run: npm run check
+      - name: Build browser key-admin assets
+        run: npm run build:admin && test -s public/index.html
   build-test-android:
     runs-on: ubuntu-latest
     timeout-minutes: 90
