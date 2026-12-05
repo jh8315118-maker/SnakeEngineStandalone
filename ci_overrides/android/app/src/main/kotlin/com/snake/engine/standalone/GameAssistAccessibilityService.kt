@@ -249,7 +249,7 @@ class GameAssistAccessibilityService : AccessibilityService() {
      * conservative: a false positive pauses AutoQueue rather than spending currency.
      */
     private fun hasNearbyPaymentContext(lines: List<ScreenText>, button: Rect): Boolean {
-        val paymentPattern = Regex("""\b(coins?|cash|entry\s+fee|fee|buy|purchase|paid)\b|[$€£]""")
+        val paymentPattern = Regex("""\b(coins?|cash|entry\s+fee|fee|buy|purchase|paid)\b|\p{Sc}""")
         val radius = max(240, max(button.width(), button.height()) * 6)
         return lines.any { line ->
             val label = line.text.lowercase(Locale.US)
@@ -714,11 +714,21 @@ class GameAssistAccessibilityService : AccessibilityService() {
                 // Do not infer turn ownership from table visibility or an aim guide.
                 // Auto Play remains idle unless the visible HUD explicitly says it is
                 // this player's turn. OCR misses therefore fail safely instead of firing.
-                val playerTurnConfirmed = screenText.any { item ->
-                    val label = item.text.lowercase(Locale.US)
+                val normalizedHudText = screenText.map { item ->
+                    item.text.lowercase(Locale.US)
                         .replace(Regex("[^a-z0-9 ]"), " ")
                         .replace(Regex("\\s+"), " ")
                         .trim()
+                }
+                val explicitOpponentTurn = normalizedHudText.any { label ->
+                    listOf(
+                        "opponent turn", "opponents turn", "opponent s turn",
+                        "opponent shot", "opponents shot", "opponent s shot",
+                        "opponent move", "opponents move", "opponent s move",
+                        "waiting for opponent"
+                    ).any { label.contains(it) }
+                }
+                val playerTurnConfirmed = !explicitOpponentTurn && normalizedHudText.any { label ->
                     listOf("your turn", "your shot", "your move").any { label.contains(it) }
                 }
                 // The live 8 Ball Pool table presents a vertical power bar on the
