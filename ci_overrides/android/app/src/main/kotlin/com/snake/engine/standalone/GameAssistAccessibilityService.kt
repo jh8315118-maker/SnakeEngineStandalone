@@ -2,6 +2,7 @@ package com.snake.engine.standalone
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityServiceInfo
+import android.accessibilityservice.GestureDescription
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -17,6 +18,8 @@ import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
+import java.util.Locale
 import java.util.concurrent.Executors
 import kotlin.math.PI
 import kotlin.math.cos
@@ -32,7 +35,20 @@ class GameAssistAccessibilityService : AccessibilityService() {
     private var overlay: AssistOverlay? = null
     private var foregroundPackage: String? = null
     private var capturing = false
+    private var autoShotArmed = true
+    private var lastAutoShotAt = 0L
+    private var lastQueueActionAt = 0L
+    private var lastQueueSignature: String? = null
     private val gamePackage = "com.miniclip.eightballpool"
+    private val carromPackage = "com.miniclip.carrom"
+
+    private val queuePoll = object : Runnable {
+        override fun run() {
+            if (!autoQueueEnabled() || foregroundPackage !in setOf(gamePackage, carromPackage)) return
+            attemptAutoQueue()
+            handler.postDelayed(this, 1800L)
+        }
+    }
 
     private val poll = object : Runnable {
         override fun run() {
@@ -61,15 +77,21 @@ class GameAssistAccessibilityService : AccessibilityService() {
             ?: rootInActiveWindow?.packageName?.toString()
         handler.removeCallbacks(poll)
         if (enabled() && foregroundPackage == gamePackage) handler.post(poll) else clearOverlay()
+        handler.removeCallbacks(queuePoll)
+        if (autoQueueEnabled() && foregroundPackage in setOf(gamePackage, carromPackage)) {
+            handler.postDelayed(queuePoll, 450L)
+        }
     }
 
     override fun onInterrupt() {
         handler.removeCallbacks(poll)
+        handler.removeCallbacks(queuePoll)
         clearOverlay()
     }
 
     override fun onUnbind(intent: android.content.Intent?): Boolean {
         handler.removeCallbacks(poll)
+        handler.removeCallbacks(queuePoll)
         clearOverlay()
         instance = null
         return super.onUnbind(intent)
@@ -77,6 +99,7 @@ class GameAssistAccessibilityService : AccessibilityService() {
 
     override fun onDestroy() {
         handler.removeCallbacks(poll)
+        handler.removeCallbacks(queuePoll)
         clearOverlay()
         if (instance === this) instance = null
         worker.shutdown()
@@ -84,6 +107,16 @@ class GameAssistAccessibilityService : AccessibilityService() {
     }
 
     private fun enabled() = getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_ENABLED, false)
+
+    private fun autoPlayEnabled() = getSharedPreferences(PREFS, MODE_PRIVATE)
+        .getBoolean("auto_play_enabled", false)
+
+    private fun autoQueueEnabled() = getSharedPreferences(PREFS, MODE_PRIVATE)
+        .getBoolean("auto_queue_enabled", false)
+
+    private fun recordAutomationStatus(key: String, value: String) {
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(key, value).apply()
+    }
 
     private fun ensureOverlay() {
         if (overlay != null) return
@@ -166,6 +199,7 @@ class GameAssistAccessibilityService : AccessibilityService() {
                     .putBoolean("aim_line_detected", frame?.hasAimGuide == true)
                     .apply()
                 overlay?.show(frame?.paths ?: emptyList(), frame?.cue, frame?.status)
+                triggerAutoPlay(frame)
                 schedule()
             } else {
                 getSharedPreferences(PREFS, MODE_PRIVATE).edit()
@@ -177,6 +211,97 @@ class GameAssistAccessibilityService : AccessibilityService() {
                     .apply()
                 clearOverlay()
             }
+        }
+    }
+
+    private fun triggerAutoPlay(frame: Frame?) {
+        if (frame == null || !frame.matchDetected || !frame.hasAimGuide) {
+            autoShotArmed = true
+            return
+        }
+        if (!autoPlayEnabled() || !autoShotArmed) return
+        val now = System.currentTimeMillis()
+        if (now - lastAutoShotAt < 4500L) return
+        val start = frame.powerBarStart ?: return
+        val end = frame.powerBarEnd ?: return
+        val power = getSharedPreferences(PREFS, MODE_PRIVATE)
+            .getInt("auto_play_power", 48).coerceIn(15, 85) / 100f
+        val target = PointF(start.x, start.y + (end.y - start.y) * power)
+        val path = Path().apply {
+            moveTo(start.x, start.y)
+            lineTo(target.x, target.y)
+        }
+        val stroke = GestureDescription.StrokeDescription(path, 0L, 360L)
+        val gesture = GestureDescription.Builder().addStroke(stroke).build()
+        lastAutoShotAt = now
+        autoShotArmed = false
+        val sent = dispatchGesture(gesture, object : GestureResultCallback() {
+            override fun onCompleted(gestureDescription: GestureDescription?) {
+                recordAutomationStatus("auto_play_status", "Shot gesture completed")
+            }
+            override fun onCancelled(gestureDescription: GestureDescription?) {
+                recordAutomationStatus("auto_play_status", "Shot gesture was cancelled")
+            }
+        }, handler)
+        recordAutomationStatus(
+            "auto_play_status",
+            if (sent) "Auto Play fired the current aim line" else "Android rejected the shot gesture"
+        )
+    }
+
+    private fun attemptAutoQueue() {
+        val root = rootInActiveWindow ?: return
+        if (root.packageName?.toString() != foregroundPackage) return
+        val allowed = if (foregroundPackage == carromPackage) {
+            setOf("play carrom", "play disc pool", "find match", "quick play", "join", "join table", "play now", "play again", "play")
+        } else {
+            setOf("find opponent", "find match", "quick play", "join", "join table", "play now", "play again", "play")
+        }
+        val queue = java.util.ArrayDeque<AccessibilityNodeInfo>()
+        queue.add(root)
+        val labels = mutableListOf<String>()
+        var chosen: AccessibilityNodeInfo? = null
+        var chosenLabel: String? = null
+        while (queue.isNotEmpty()) {
+            val node = queue.removeFirst()
+            if (!node.isVisibleToUser) {
+                for (i in 0 until node.childCount) node.getChild(i)?.let(queue::add)
+                continue
+            }
+            val label = (node.text?.toString() ?: node.contentDescription?.toString() ?: "")
+                .trim().lowercase(Locale.US)
+            if (label.isNotEmpty()) labels.add(label)
+            if (chosen == null && label in allowed && node.isEnabled) {
+                var clickable: AccessibilityNodeInfo? = node
+                while (clickable != null && !clickable.isClickable) clickable = clickable.parent
+                chosen = clickable ?: node
+                chosenLabel = label
+            }
+            for (i in 0 until node.childCount) node.getChild(i)?.let(queue::add)
+        }
+        val signature = labels.distinct().sorted().joinToString("|")
+        val now = System.currentTimeMillis()
+        if (chosen == null || signature == lastQueueSignature || now - lastQueueActionAt < 2500L) return
+        val bounds = android.graphics.Rect()
+        chosen?.getBoundsInScreen(bounds)
+        if (bounds.isEmpty || bounds.width() < 8 || bounds.height() < 8) return
+        val clicked = chosen?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
+        val sent = if (clicked) true else {
+            val tap = Path().apply { moveTo(bounds.exactCenterX(), bounds.exactCenterY()) }
+            dispatchGesture(
+                GestureDescription.Builder()
+                    .addStroke(GestureDescription.StrokeDescription(tap, 0L, 90L))
+                    .build(),
+                null,
+                handler
+            )
+        }
+        if (sent) {
+            lastQueueSignature = signature
+            lastQueueActionAt = now
+            recordAutomationStatus("auto_queue_status", "Auto Queue tapped: ${chosenLabel ?: "Join"}")
+            val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+            prefs.edit().putInt("auto_queue_action_count", prefs.getInt("auto_queue_action_count", 0) + 1).apply()
         }
     }
 
@@ -192,7 +317,9 @@ class GameAssistAccessibilityService : AccessibilityService() {
         val confidence: Float,
         val status: String,
         val ballCount: Int,
-        val hasAimGuide: Boolean
+        val hasAimGuide: Boolean,
+        val powerBarStart: PointF?,
+        val powerBarEnd: PointF?
     )
 
     private class AssistOverlay(context: android.content.Context) : View(context) {
@@ -329,6 +456,9 @@ class GameAssistAccessibilityService : AccessibilityService() {
                     path.map { PointF(it.x * sx + offsetX, it.y * sy + offsetY) }
                 }
                 val translatedCue = cue?.let { PointF(it.x * sx + offsetX, it.y * sy + offsetY) }
+                val powerX = max(8f, table.left * .22f) * sx + offsetX
+                val powerStartY = (table.top + th * .12f) * sy + offsetY
+                val powerEndY = (table.bottom - th * .12f) * sy + offsetY
                 return Frame(
                     translated,
                     translatedCue,
@@ -336,7 +466,9 @@ class GameAssistAccessibilityService : AccessibilityService() {
                     confidence,
                     status,
                     blobs.size,
-                    direction != null
+                    direction != null,
+                    PointF(powerX, powerStartY),
+                    PointF(powerX, powerEndY)
                 )
             } finally {
                 if (bmp !== source) bmp.recycle()
