@@ -116,6 +116,18 @@ if missing:
         raise SystemExit("Could not find the end of the Profile ListTile")
     home = home[:list_end] + "\n" + "\n".join(missing) + home[list_end:]
 
+# Make the existing installed-only preference affect the actual game list.
+# The source scaffold already exposes PreferencesService.showInstalledOnly;
+# keep the filtering in the launcher so the setting is not a no-op.
+list_expression = "...supportedGames.map((game) => _buildGameCard(game)),"
+filtered_expression = """...supportedGames
+                      .where((game) => !PreferencesService.showInstalledOnly || (_installed[game.id] ?? false))
+                      .map((game) => _buildGameCard(game)),"""
+if filtered_expression not in home:
+    if list_expression not in home:
+        raise SystemExit("Could not find the supported-game list expression to wire installed-only filtering")
+    home = home.replace(list_expression, filtered_expression, 1)
+
 home_path.write_text(home)
 
 # The app opens directly. There is no activation gate or key flow.
