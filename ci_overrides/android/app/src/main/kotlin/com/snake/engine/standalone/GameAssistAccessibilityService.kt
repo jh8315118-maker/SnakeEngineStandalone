@@ -183,7 +183,7 @@ class GameAssistAccessibilityService : AccessibilityService() {
         val density = resources.displayMetrics.density
         val view = AssistControlPanel(this)
         val params = WindowManager.LayoutParams(
-            (252f * density).toInt(), (188f * density).toInt(),
+            (220f * density).toInt(), (154f * density).toInt(),
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
@@ -192,7 +192,7 @@ class GameAssistAccessibilityService : AccessibilityService() {
         ).apply {
             gravity = Gravity.TOP or Gravity.END
             x = (10f * density).toInt()
-            y = (110f * density).toInt()
+            y = (40f * density).toInt()
         }
         var downX = 0f
         var downY = 0f
@@ -220,9 +220,9 @@ class GameAssistAccessibilityService : AccessibilityService() {
                 android.view.MotionEvent.ACTION_UP -> {
                     if (!moved) {
                         when ((event.y / density).toInt()) {
-                            in 44..83 -> if (foregroundPackage == gamePackage) toggleFromPanel("enabled")
-                            in 84..125 -> if (foregroundPackage == gamePackage) toggleFromPanel("auto_play_enabled")
-                            in 126..169 -> toggleFromPanel("auto_queue_enabled")
+                            in 29..55 -> if (foregroundPackage == gamePackage) toggleFromPanel("enabled")
+                            in 56..91 -> if (foregroundPackage == gamePackage) toggleFromPanel("auto_play_enabled")
+                            in 92..128 -> toggleFromPanel("auto_queue_enabled")
                         }
                     }
                     true
@@ -1297,9 +1297,9 @@ private class AssistControlPanel(context: android.content.Context) : View(contex
         canvas.drawText("SNAKE ENGINE", 13f*d, 22f*d, label)
         muted.textSize = 8f*d
         canvas.drawText(if (eightBall) "8 BALL POOL CONTROLS" else "CARROM POOL CONTROLS", 13f*d, 35f*d, muted)
-        drawRow(canvas, 52f*d, "Trajectory lines", trajectory, eightBall)
-        drawRow(canvas, 96f*d, "Auto Play", autoPlay, eightBall)
-        drawRow(canvas, 140f*d, "Auto Queue", autoQueue, true)
+        drawRow(canvas, 40f*d, "Trajectory lines", trajectory, eightBall)
+        drawRow(canvas, 76f*d, "Auto Play", autoPlay, eightBall)
+        drawRow(canvas, 112f*d, "Auto Queue", autoQueue, true)
         canvas.drawText("Drag panel to reposition", 13f*d, height-7f*d, muted)
     }
 
