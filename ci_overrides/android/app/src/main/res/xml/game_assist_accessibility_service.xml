@@ -5,5 +5,6 @@
     android:notificationTimeout="200"
     android:canRetrieveWindowContent="true"
     android:canTakeScreenshot="true"
+    android:canPerformGestures="true"
     android:accessibilityFlags="flagRetrieveInteractiveWindows"
     android:description="@string/live_assist_accessibility_description" />
