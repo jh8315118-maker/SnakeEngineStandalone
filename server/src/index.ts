@@ -45,11 +45,20 @@ function cors(request: Request, response: Response): Response {
   return new Response(response.body, { status: response.status, headers });
 }
 
+function constantTimeEqual(a: string, b: string): boolean {
+  let diff = a.length ^ b.length;
+  const length = Math.max(a.length, b.length);
+  for (let i = 0; i < length; i++) {
+    diff |= (a.charCodeAt(i) || 0) ^ (b.charCodeAt(i) || 0);
+  }
+  return diff === 0;
+}
+
 async function admin(request: Request, env: Env): Promise<boolean> {
   const supplied = request.headers.get("Authorization")?.replace(/^Bearer\s+/i, "") ?? "";
   if (!supplied || !env.ADMIN_TOKEN) return false;
   const [a, b] = await Promise.all([digest(supplied), digest(env.ADMIN_TOKEN)]);
-  return a === b;
+  return constantTimeEqual(a, b);
 }
 
 async function signedEntitlement(env: Env, payload: Record<string, unknown>): Promise<string> {
