@@ -3,34 +3,44 @@
 ## Product behavior
 
 - A customer receives a human-copyable activation key.
-- The first successful activation binds that key to one installation/device identity.
-- Reinstalling the app or clearing its data may require an administrator reset; do not promise that Android identifiers survive those operations.
-- A second device is rejected unless the administrator explicitly resets the binding.
-- Keys can have expiry dates, labels/customer notes, status (active/revoked), and optional activation limits (default one).
-- The key generator/admin console must work in a browser on Android, iOS, Windows, macOS, or Linux.
+- The first successful activation binds that key to one app installation identity.
+- Reinstalling the app or clearing its data may require an administrator reset; do not promise Android identifiers survive those operations.
+- A second installation is rejected unless the administrator explicitly resets the binding.
+- Keys support 1, 3, 7, 14, 30, 60, 90, 180, 365, and 730-day presets, custom whole-day validity from 1 to 3,650 days, or no expiry.
+- The browser admin page is responsive and can be opened from a phone, tablet, or computer.
 
-## Security architecture (required before production)
+## Implemented source
 
-The app must not contain the admin secret or key-signing private key. Key creation and activation are server-authoritative. Use HTTPS, an admin login with MFA, rate limits, audit logs, and hashed key storage. Generate keys with a cryptographically secure random source; display the raw key once, store only a keyed hash server-side. Bind the first activation to a random app-installation UUID stored in Android Keystore-backed storage, not IMEI, phone number, advertising ID, or other invasive hardware identifiers. Send a signed activation response with expiry and product entitlements. Provide an admin-only reset/revoke operation. Add a recovery flow for device replacement.
+- Cloudflare Worker API: \`server/src/index.ts\`
+- D1 schema: \`server/schema.sql\`
+- Browser admin UI: \`web/admin/index.html\`
+- Flutter activation client and secure installation identity: \`ci_overrides/lib/services/license_service.dart\`
+- App gate revalidates on startup, resume, and once per minute while foregrounded.
+- Admin endpoints support create/list/revoke/reset-device. Customer endpoints support activate/validate.
+- Raw keys are returned only at creation; D1 stores HMAC-SHA-256 key hashes and masked values.
 
-## Admin console requirements
+## Security architecture
 
-1. Sign in as administrator.
-2. Generate one key or a batch; choose expiry and optional note.
-3. Show each raw key only once with copy/export actions.
-4. Search keys by status/note/creation date (never reveal previously generated raw keys).
-5. Revoke a key or reset its device binding with confirmation.
-6. Export a CSV containing key label, masked key, created/expiry dates, status, and bound-device status; never export raw keys by default.
+The app must not contain the admin secret or key-signing secret. Key creation and activation are server-authoritative. The app stores a random installation UUID in Android Keystore-backed secure storage rather than using IMEI, phone number, advertising ID, or other invasive hardware identifiers. The Worker uses HTTPS, HMAC-protected key hashes and signed entitlements. Before public production use, add Cloudflare edge rate limits, protect the admin page with Cloudflare Access/MFA, and maintain an audit trail for administrative actions.
 
-## API contract to implement
+## Admin console
 
-- `POST /admin/keys` — create key(s), expiry, note; admin-only.
-- `GET /admin/keys` — list metadata, masked keys only.
-- `POST /admin/keys/{id}/revoke` — revoke.
-- `POST /admin/keys/{id}/reset-device` — clear binding after admin confirmation.
-- `POST /v1/activate` — `{key, installation_id, app_version}`; atomically bind if unbound, accept same installation, reject different installation, expired, or revoked key.
-- `POST /v1/validate` — check current activation and refresh signed entitlement.
+1. Enter the deployed HTTPS API URL and administrator bearer token.
+2. Generate one key or a batch; choose preset/custom expiry or no expiry and an optional note.
+3. Copy newly generated raw keys; they are not retrievable from the database later.
+4. Refresh the key list to view masked key, status, expiry, note, and device-bound state.
+5. Revoke a key or reset its device binding after confirmation.
+6. Export a CSV of masked metadata only; raw keys are not included.
 
-## Important implementation status
+## API
 
-This document is the agreed product/security design, not a deployed licensing service. Do not ship an activation screen that claims a key is valid until the server and Android secure-storage integration are implemented and tested. A client-only key generator is not secure because users can inspect or patch an APK.
+- \`POST /admin/keys\` — create key(s), expiry, note; admin-only.
+- \`GET /admin/keys\` — list metadata, masked keys only.
+- \`POST /admin/keys/{id}/revoke\` — revoke.
+- \`POST /admin/keys/{id}/reset-device\` — clear binding after admin confirmation.
+- \`POST /v1/activate\` — atomically bind an unbound key to the supplied installation identity, accept the same installation, reject another installation, expired, or revoked key.
+- \`POST /v1/validate\` — verify the signed entitlement and current server-side key status.
+
+## Deployment and release status
+
+The API and app client are implemented in source, but the service is not live yet. Deployment requires a Cloudflare D1 database ID in \`server/wrangler.toml\`, Worker secrets \`ADMIN_TOKEN\`, \`KEY_PEPPER\`, and \`ENTITLEMENT_SECRET\`, a deployed Worker HTTPS URL, and that URL entered into the app and admin page. No production admin secret or signing secret is committed. The CI pipeline type-checks the Worker; a live D1 integration test and production deployment remain outstanding.
