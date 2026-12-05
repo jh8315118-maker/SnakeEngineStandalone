@@ -399,7 +399,7 @@ if 'testInstrumentationRunner "android.test.InstrumentationTestRunner"' not in g
         raise SystemExit("Could not locate Android defaultConfig for live-vision instrumentation tests")
     gradle_source = gradle_source.replace(
         "defaultConfig {",
-        'defaultConfig {\\n        testInstrumentationRunner "android.test.InstrumentationTestRunner"',
+        'defaultConfig {\n        testInstrumentationRunner "android.test.InstrumentationTestRunner"',
         1,
     )
 
