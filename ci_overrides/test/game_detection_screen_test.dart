@@ -168,7 +168,10 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
     expect(find.text('LIVE TRAJECTORY ASSIST'), findsOneWidget);
-    await tester.tap(find.text('Open Accessibility settings'));
+    final settingsButton = find.text('Open Accessibility settings');
+    await tester.ensureVisible(settingsButton);
+    await tester.pumpAndSettle();
+    await tester.tap(settingsButton);
     await tester.pump();
     expect(openedSettings, isTrue);
   });
