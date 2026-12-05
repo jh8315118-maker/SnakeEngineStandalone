@@ -418,7 +418,7 @@ class _GameDetectionScreenState extends State<GameDetectionScreen> with WidgetsB
                     title: const Text('Auto Queue'),
                     subtitle: Text(_autoQueueEnabled
                       ? _autoQueueStatus
-                      : 'Automatically taps detected Play, Join, and Find Match buttons in 8 Ball Pool or Carrom Pool'),
+                      : 'Selects recognized Find Match, Find Opponent, Quick Play, or Join Table controls in 8 Ball Pool or Carrom Pool'),
                   ),
                 ],
               ),
@@ -426,7 +426,7 @@ class _GameDetectionScreenState extends State<GameDetectionScreen> with WidgetsB
           ),
           const SizedBox(height: 12),
           const Text(
-            'Auto Play steers the visible cue toward a geometry-based clear pocket path, then releases at the selected power. It cannot yet verify solids/stripes ownership, called-shot rules, spin, or every game-specific edge case. Auto Queue taps only detected Play, Join, and Find Match controls; it does not buy coins or choose paid tables.',
+            'Auto Play steers the visible cue toward a geometry-based clear pocket path, then releases at the selected power. It cannot yet verify solids/stripes ownership, called-shot rules, spin, or every game-specific edge case. Auto Queue ignores generic Play/Join labels and pauses when nearby screen text suggests coins, entry fees, cash, or a purchase. This visual safeguard is conservative but not a guarantee; verify every queue action on your device.',
             style: TextStyle(color: Colors.white60, fontSize: 12, height: 1.45)),
         ],
       ),
