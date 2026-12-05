@@ -21,3 +21,10 @@ This is an independent implementation informed by static inspection of the user-
 ## Forensic evidence boundaries
 
 The King MC shader assets establish line/ball rendering concepts; class names in King MC and AKLoader establish that rebound and auto-queue components exist, but do not disclose their full implementation. Ninja's endpoint strings do not provide API schemas or server behavior. Static APK inspection does not prove runtime semantics. No proprietary source, credentials, or private service calls are copied into this project.
+
+## Latest completeness audit (2026-12-05)
+
+- Added `docs/ORIGINAL_APK_FEATURE_AUDIT.md` to distinguish original APK evidence from assumptions. The audit records the observed language selector (English/Filipino), update-check prompts, share action, social SVG assets, game/version compatibility messages, and the user-requested removals.
+- Fixed the installed-only game-list setting so the saved preference filters the actual home-screen catalog instead of being a no-op. A fresh CI build/test run and signed release build are running for this change.
+- Still missing from the source-backed UI inventory: a working language selector, update-check flow, share action, verified original social destinations, and official game version/signature compatibility checks. These must be implemented only after their supported languages, update source, destinations, and version rules are established.
+- Exact original live-match detection and native trajectory behavior remain unverified; foreground package detection is not equivalent to match detection.
