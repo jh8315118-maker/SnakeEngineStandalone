@@ -1,0 +1,96 @@
+name: Build and test standalone Android app
+
+on:
+  push:
+    paths:
+      - "SnakeEngineStandalone_PublicSource.zip"
+      - ".github/workflows/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-test-android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Extract project source
+        run: |
+          set -euo pipefail
+          test -s SnakeEngineStandalone_PublicSource.zip
+          unzip -q SnakeEngineStandalone_PublicSource.zip -d source
+          test -f source/SnakeEngineStandalone/pubspec.yaml
+          chmod +x source/SnakeEngineStandalone/android/gradlew
+          chmod +x source/SnakeEngineStandalone/scripts/*.sh
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Flutter 3.50.1
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: "3.50.1"
+          cache: true
+          pub-cache: true
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android platform and build tools
+        run: |
+          yes | sdkmanager --licenses >/dev/null
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" "platform-tools"
+
+      - name: Validate recovered source and assets
+        working-directory: source/SnakeEngineStandalone
+        run: python3 scripts/validate_source.py
+
+      - name: Create disposable CI-only signing identity
+        working-directory: source/SnakeEngineStandalone
+        shell: bash
+        run: |
+          set -euo pipefail
+          PASS="$(openssl rand -hex 24)"
+          keytool -genkeypair \
+            -keystore android/app/ci-release.p12 \
+            -storetype PKCS12 \
+            -storepass "$PASS" \
+            -keypass "$PASS" \
+            -alias ci-temporary \
+            -keyalg RSA -keysize 3072 -validity 30 \
+            -dname "CN=Temporary CI Build, OU=Test Only, O=Snake Engine Standalone, C=US"
+          cat > android/key.properties <<EOF
+          storePassword=$PASS
+          keyPassword=$PASS
+          keyAlias=ci-temporary
+          storeFile=app/ci-release.p12
+          EOF
+          FINGERPRINT="$(keytool -list -v -keystore android/app/ci-release.p12 -storepass "$PASS" -alias ci-temporary | awk -F': ' '/SHA256:/{print $2; exit}')"
+          test -n "$FINGERPRINT"
+          printf 'Disposable CI-only certificate; not a production release identity.\nSHA256: %s\n' "$FINGERPRINT" > "$RUNNER_TEMP/release_certificate_info.txt"
+          echo "CERT_INFO=$RUNNER_TEMP/release_certificate_info.txt" >> "$GITHUB_ENV"
+
+      - name: Analyze, test, build APK, and verify its signature
+        working-directory: source/SnakeEngineStandalone
+        run: ./scripts/build_release.sh
+
+      - name: Install and launch app in Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: cd source/SnakeEngineStandalone && ./scripts/device_smoke_test.sh
+
+      # The CI keystore is intentionally disposable. No APK is published here.
+      # A final user APK must be rebuilt and signed with the persistent release key.
