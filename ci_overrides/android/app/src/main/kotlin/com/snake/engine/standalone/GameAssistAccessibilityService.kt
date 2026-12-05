@@ -44,7 +44,7 @@ class GameAssistAccessibilityService : AccessibilityService() {
 
     private val queuePoll = object : Runnable {
         override fun run() {
-            if (!autoQueueEnabled() || foregroundPackage !in setOf(gamePackage, carromPackage)) return
+            if (!autoQueueEnabled() || (foregroundPackage != gamePackage && foregroundPackage != carromPackage)) return
             attemptAutoQueue()
             handler.postDelayed(this, 1800L)
         }
@@ -78,7 +78,7 @@ class GameAssistAccessibilityService : AccessibilityService() {
         handler.removeCallbacks(poll)
         if (enabled() && foregroundPackage == gamePackage) handler.post(poll) else clearOverlay()
         handler.removeCallbacks(queuePoll)
-        if (autoQueueEnabled() && foregroundPackage in setOf(gamePackage, carromPackage)) {
+        if (autoQueueEnabled() && (foregroundPackage == gamePackage || foregroundPackage == carromPackage)) {
             handler.postDelayed(queuePoll, 450L)
         }
     }
