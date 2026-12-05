@@ -645,7 +645,20 @@ class GameAssistAccessibilityService : AccessibilityService() {
                     val label = item.text.lowercase(Locale.US)
                     stateWords.any { label.contains(it) }
                 }
-                val liveHudConfirmed = (upperHud >= 1 && lowerHud >= 1) || stateHud
+                // The live 8 Ball Pool table presents a vertical power bar on the
+                // left and an aiming wheel on the right. These controls distinguish
+                // the interactive table from a static table preview when OCR cannot
+                // read the small player-name HUD.
+                val leftPowerControl = hasVerticalControlStrip(
+                    px, w, h, table.left * .08f, table.left * .68f,
+                    table.top, table.bottom
+                )
+                val rightAimControl = hasVerticalControlStrip(
+                    px, w, h, table.right + 4, w - 4,
+                    table.top, table.bottom
+                )
+                val controlsConfirmed = leftPowerControl && rightAimControl
+                val liveHudConfirmed = (upperHud >= 1 && lowerHud >= 1) || stateHud || controlsConfirmed
                 val matchDetected = cueFound && hasObjects && pocketCount >= 4 && liveHudConfirmed
                 val confidence = (
                     (pocketCount / 6f) * .50f +
@@ -720,6 +733,35 @@ class GameAssistAccessibilityService : AccessibilityService() {
             } finally {
                 if (bmp !== source) bmp.recycle()
             }
+        }
+
+        private fun hasVerticalControlStrip(
+            px: IntArray,
+            w: Int,
+            h: Int,
+            fromX: Int,
+            toX: Int,
+            fromY: Int,
+            toY: Int
+        ): Boolean {
+            if (toX - fromX < 8 || toY - fromY < 20) return false
+            val xStep = max(1, (toX - fromX) / 42)
+            val yStep = max(1, (toY - fromY) / 96)
+            for (x in fromX.coerceAtLeast(0) until toX.coerceAtMost(w) step xStep) {
+                var transitions = 0
+                var textured = 0
+                var previous = -1
+                for (y in fromY.coerceAtLeast(0)..toY.coerceAtMost(h - 1) step yStep) {
+                    val color = px[y * w + x]
+                    val luminance = (Color.red(color) * .30f +
+                        Color.green(color) * .59f + Color.blue(color) * .11f).toInt()
+                    if (previous >= 0 && kotlin.math.abs(luminance - previous) >= 22) transitions++
+                    if (luminance in 48..226) textured++
+                    previous = luminance
+                }
+                if (transitions >= 10 && textured >= 12) return true
+            }
+            return false
         }
 
         private fun darkFraction(px: IntArray, w: Int, h: Int, center: PointF, radius: Int): Float {
