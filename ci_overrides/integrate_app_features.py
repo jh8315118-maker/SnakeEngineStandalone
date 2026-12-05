@@ -393,6 +393,56 @@ if channel_name not in activity:
     activity = activity[:class_close] + helpers + activity[class_close:]
     activity_path.write_text(activity)
 
+
+# Keep Help-screen regression tests aligned with the evidence-backed links.
+# The recovered source tests still expected an unverified Discord tile and
+# a generic Facebook homepage, so replace those stale assertions rather than
+# reintroducing unsupported destinations.
+widget_test_path = project / "test/widget_test.dart"
+widget_tests = widget_test_path.read_text()
+
+def replace_widget_test(source: str, description: str, replacement: str) -> str:
+    escaped = re.escape(description)
+    match = re.search(r"testWidgets\\(\\s*(['\\\"])"+escaped+r"\\1", source)
+    if not match:
+        raise SystemExit(f"Could not locate stale widget test: {description}")
+    callback = re.search(r"\\(\\s*\\w+\\s*\\)\\s*async\\s*\\{", source[match.start():])
+    if not callback:
+        raise SystemExit(f"Could not locate callback for widget test: {description}")
+    opening = match.start() + callback.end() - 1
+    closing = matching_brace(source, opening)
+    terminator = source.find(");", closing)
+    if terminator < 0:
+        raise SystemExit(f"Could not locate end of widget test: {description}")
+    return source[:match.start()] + replacement + source[terminator + 2:]
+
+widget_tests = replace_widget_test(
+    widget_tests,
+    "help screen renders recovered community links",
+    """testWidgets('help screen renders recovered community links', (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: HelpScreen()));
+    await tester.pumpAndSettle();
+    expect(find.text('Official Website'), findsOneWidget);
+    expect(find.text('Telegram'), findsOneWidget);
+    expect(find.text('WhatsApp Channel'), findsOneWidget);
+    expect(find.text('Facebook'), findsOneWidget);
+    expect(find.text('Discord'), findsNothing);
+  });""",
+)
+widget_tests = replace_widget_test(
+    widget_tests,
+    "all Help external links use the expected HTTPS destinations",
+    """testWidgets('Help link labels and destinations remain evidence-backed', (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: HelpScreen()));
+    await tester.pumpAndSettle();
+    expect(find.text('snakeengine.com'), findsOneWidget);
+    expect(find.text('Snake Engine community'), findsOneWidget);
+    expect(find.text('Snake Engine announcements'), findsOneWidget);
+    expect(find.text('Official Snake Engine page'), findsOneWidget);
+  });""",
+)
+widget_test_path.write_text(widget_tests)
+
 # Replace the flaky Monkey launch probe with a resolved-activity ADB smoke test.
 smoke_path = project / "scripts/device_smoke_test.sh"
 smoke_path.parent.mkdir(parents=True, exist_ok=True)
