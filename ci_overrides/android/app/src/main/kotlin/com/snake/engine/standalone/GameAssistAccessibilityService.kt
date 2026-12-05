@@ -35,6 +35,21 @@ import kotlin.math.min
 import kotlin.math.sin
 import kotlin.math.sqrt
 
+/** Canonical, conservative label normalization shared by accessibility and OCR queue matching. */
+internal fun normalizeQueueLabel(value: String): String =
+    value.lowercase(Locale.US)
+        .replace(Regex("[^a-z0-9 ]"), " ")
+        .replace(Regex("\\s+"), " ")
+        .trim()
+
+/** Only explicit matchmaking controls are actionable; generic Play/Join labels are rejected. */
+internal fun isExplicitQueueLabel(label: String, isCarrom: Boolean): Boolean =
+    if (isCarrom) {
+        label in setOf("play carrom", "play disc pool", "find match", "quick play", "join table")
+    } else {
+        label in setOf("find opponent", "find match", "quick play", "join table")
+    }
+
 /** Local-only 8 Ball Pool screen reader and non-touchable trajectory overlay. */
 class GameAssistAccessibilityService : AccessibilityService() {
     private val handler = Handler(Looper.getMainLooper())
@@ -511,12 +526,6 @@ class GameAssistAccessibilityService : AccessibilityService() {
         }
     }
 
-    private fun normalizeQueueLabel(value: String): String =
-        value.lowercase(Locale.US)
-            .replace(Regex("[^a-z0-9 ]"), " ")
-            .replace(Regex("\\s+"), " ")
-            .trim()
-
     /**
      * OCR sometimes returns a two-word button as two separate lines
      * (for example, "Find" and "Opponent"). Merge only adjacent, aligned
@@ -566,15 +575,10 @@ class GameAssistAccessibilityService : AccessibilityService() {
             lastQueueSignature = null
             return
         }
-        val allowed = if (foregroundPackage == carromPackage) {
-            setOf("play carrom", "play disc pool", "find match", "quick play", "join table")
-        } else {
-            setOf("find opponent", "find match", "quick play", "join table")
-        }
-
+        val isCarrom = foregroundPackage == carromPackage
         val candidate = queueTextCandidates(lines).mapNotNull { line ->
             val label = normalizeQueueLabel(line.text)
-            if (label in allowed) line to label else null
+            if (isExplicitQueueLabel(label, isCarrom)) line to label else null
         }.sortedBy { (_, label) ->
             when (label) {
                 "find match", "find opponent" -> 0
@@ -792,11 +796,7 @@ class GameAssistAccessibilityService : AccessibilityService() {
     private fun attemptAutoQueue() {
         val root = rootInActiveWindow ?: return
         if (root.packageName?.toString() != foregroundPackage) return
-        val allowed = if (foregroundPackage == carromPackage) {
-            setOf("play carrom", "play disc pool", "find match", "quick play", "join table")
-        } else {
-            setOf("find opponent", "find match", "quick play", "join table")
-        }
+        val isCarrom = foregroundPackage == carromPackage
         val queue = java.util.ArrayDeque<AccessibilityNodeInfo>()
         queue.add(root)
         val labels = mutableListOf<String>()
@@ -820,7 +820,7 @@ class GameAssistAccessibilityService : AccessibilityService() {
                 // Keep raw text for currency-symbol checks.
                 if (!rect.isEmpty) screenText.add(ScreenText(rawLabel, rect))
             }
-            if (chosen == null && label in allowed && node.isEnabled) {
+            if (chosen == null && isExplicitQueueLabel(label, isCarrom) && node.isEnabled) {
                 val targetBounds = Rect()
                 node.getBoundsInScreen(targetBounds)
                 if (!targetBounds.isEmpty) {
