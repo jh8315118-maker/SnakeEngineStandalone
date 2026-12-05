@@ -63,6 +63,26 @@ internal fun isExplicitQueueLabel(label: String, isCarrom: Boolean): Boolean =
         label in setOf("find opponent", "find match", "quick play", "join table")
     }
 
+/**
+ * Pool felt classifier. Keep the hue/saturation constraints tight enough that
+ * saturated blue and green object balls are not absorbed into the table mask.
+ */
+internal fun isFeltTablePixel(color: Int): Boolean {
+    val red = Color.red(color)
+    val green = Color.green(color)
+    val blue = Color.blue(color)
+    val greenFelt = green > red * 1.04 &&
+        green > blue * .82 &&
+        green in 25..246 &&
+        blue >= green * .42
+    val blueFelt = blue > green * 1.10 &&
+        green > red * 1.05 &&
+        blue > 28 &&
+        green > 24 &&
+        blue - red < 165
+    return greenFelt || blueFelt
+}
+
 /** Prevents Auto Play from firing again until a shot has changed the table and the balls settle. */
 internal class BallSettleGate(
     private val requiredStableFrames: Int = 3,
@@ -1385,12 +1405,7 @@ class GameAssistAccessibilityService : AccessibilityService() {
             return true
         }
 
-        private fun isFelt(c: Int): Boolean {
-            val r = Color.red(c); val g = Color.green(c); val b = Color.blue(c)
-            // Support darker blue and green table themes without accepting neutral UI chrome as felt.
-            return (g > r * 1.04 && g > b * .82 && g in 25..246) ||
-                (b > r * 1.10 && g > r * 1.05 && b > 28 && g > 24)
-        }
+        private fun isFelt(c: Int): Boolean = isFeltTablePixel(c)
 
         private fun ballPixel(c: Int): Boolean {
             val r = Color.red(c); val g = Color.green(c); val b = Color.blue(c)
