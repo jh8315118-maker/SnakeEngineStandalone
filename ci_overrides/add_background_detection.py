@@ -404,7 +404,7 @@ if 'testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"' not in 
             raise SystemExit("Could not locate Android defaultConfig for live-vision instrumentation tests")
         gradle_source = gradle_source.replace(
             "defaultConfig {",
-            'defaultConfig {\\n        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"',
+            'defaultConfig {\n        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"',
             1,
         )
 
@@ -417,13 +417,13 @@ for dependency in test_dependencies:
         if "dependencies {}" in gradle_source:
             gradle_source = gradle_source.replace(
                 "dependencies {}",
-                "dependencies {\\n    " + dependency + "\\n}",
+                "dependencies {\n    " + dependency + "\n}",
                 1,
             )
         elif "dependencies {" in gradle_source:
             gradle_source = gradle_source.replace(
                 "dependencies {",
-                "dependencies {\\n    " + dependency,
+                "dependencies {\n    " + dependency,
                 1,
             )
         else:
