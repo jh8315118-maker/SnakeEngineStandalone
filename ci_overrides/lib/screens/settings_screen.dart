@@ -57,7 +57,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         height: 52,
       ),
       applicationLegalese: 'Independent standalone build.\n\n'
-          'This edition uses its own one-device activation system and does not use the original seller or subscription workflow.',
+          'This independent edition has no account, activation-key, or subscription requirement.',
     );
   }
 
@@ -108,24 +108,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ),
           const SizedBox(height: 18),
-          const Card(
-            child: Padding(
-              padding: EdgeInsets.all(16),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(Icons.lock_outline_rounded, color: Color(0xFF7CF000)),
-                  SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      'Activation uses this edition’s own one-device key system. No sign-in, subscription, or seller account is required.',
-                      style: TextStyle(color: Colors.white70, height: 1.45, fontSize: 12),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
         ],
       ),
     );
