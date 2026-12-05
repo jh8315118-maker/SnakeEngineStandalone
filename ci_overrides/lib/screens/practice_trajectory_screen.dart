@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../engine/trajectory.dart';
 
 const double _tableAspect = 1.72;
+const double _ballRadius = .027;
 
 class PracticeTrajectoryScreen extends StatefulWidget {
   const PracticeTrajectoryScreen({super.key});
@@ -18,7 +19,6 @@ class _PracticeTrajectoryScreenState extends State<PracticeTrajectoryScreen> {
   int rebounds = 2;
 
   static const _bounds = TableBounds(right: _tableAspect, bottom: 1);
-  static const _ballRadius = .027;
   static const _objectBall = PracticeBall(
     id: 'Object ball 1',
     center: Vec2(.67 * _tableAspect, .38),
