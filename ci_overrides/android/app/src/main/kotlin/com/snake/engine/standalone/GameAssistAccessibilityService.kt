@@ -83,6 +83,23 @@ internal fun isFeltTablePixel(color: Int): Boolean {
     return greenFelt || blueFelt
 }
 
+/**
+ * Ball color gate. Also admit near-black pixels so the neutral black 8-ball
+ * is not lost before connected-component size/shape filtering.
+ */
+internal fun isBallCandidatePixel(color: Int): Boolean {
+    val red = Color.red(color)
+    val green = Color.green(color)
+    val blue = Color.blue(color)
+    val high = max(red, max(green, blue))
+    val low = min(red, min(green, blue))
+    val light = (red + green + blue) / 3
+    val chromatic = high - low > 16
+    val lightNeutral = light > 178
+    val darkNeutral = light in 24..96 && high - low <= 38
+    return light > 24 && (chromatic || lightNeutral || darkNeutral)
+}
+
 /** Prevents Auto Play from firing again until a shot has changed the table and the balls settle. */
 internal class BallSettleGate(
     private val requiredStableFrames: Int = 3,
@@ -1407,13 +1424,7 @@ class GameAssistAccessibilityService : AccessibilityService() {
 
         private fun isFelt(c: Int): Boolean = isFeltTablePixel(c)
 
-        private fun ballPixel(c: Int): Boolean {
-            val r = Color.red(c); val g = Color.green(c); val b = Color.blue(c)
-            val high = max(r, max(g, b)); val low = min(r, min(g, b))
-            val light = (r + g + b) / 3
-            // Include the black 8-ball and dark solid balls; size/shape filtering later removes most table texture.
-            return light > 24 && (high - low > 16 || light > 178)
-        }
+        private fun ballPixel(c: Int): Boolean = isBallCandidatePixel(c)
 
         private fun largestFelt(mask: ByteArray, w: Int, h: Int): Bounds? {
             val seen = ByteArray(mask.size)
