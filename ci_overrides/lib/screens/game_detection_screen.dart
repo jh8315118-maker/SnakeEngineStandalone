@@ -383,7 +383,7 @@ class _GameDetectionScreenState extends State<GameDetectionScreen> with WidgetsB
                     Padding(
                       padding: const EdgeInsets.only(left: 16, right: 8, top: 6),
                       child: DropdownButtonFormField<String>(
-                        value: _autoPlayMode,
+                        initialValue: _autoPlayMode,
                         decoration: const InputDecoration(labelText: 'Auto Play mode'),
                         items: const [
                           DropdownMenuItem(value: 'pro_fast', child: Text('Pro Fast — Balanced')),
