@@ -109,6 +109,9 @@ if len(activity_files) != 1:
     raise SystemExit(f"Expected exactly one MainActivity.kt, found {len(activity_files)}")
 activity_path = activity_files[0]
 activity = activity_path.read_text()
+print("=== ORIGINAL_MAIN_ACTIVITY_BEGIN ===")
+print(activity)
+print("=== ORIGINAL_MAIN_ACTIVITY_END ===")
 channel_name = "com.snake.engine.standalone/game_detection"
 if channel_name not in activity:
     imports = [
