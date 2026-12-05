@@ -2,6 +2,11 @@ name: Build final signed Android APK
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/final-release.yml"
 
 permissions:
   contents: read
