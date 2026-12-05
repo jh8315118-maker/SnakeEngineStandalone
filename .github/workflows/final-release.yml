@@ -202,7 +202,7 @@ jobs:
       - name: Upload final signed APK
         uses: actions/upload-artifact@v4
         with:
-          name: snake-engine-standalone-2.2.7-final-apk
+          name: snake-engine-standalone-2.2.6-final-apk
           path: |
             source/SnakeEngineStandalone/build/app/outputs/flutter-apk/app-release.apk
             source/SnakeEngineStandalone/build/app/outputs/flutter-apk/app-release.apk.sha256
