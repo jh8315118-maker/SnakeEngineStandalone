@@ -17,7 +17,7 @@ import org.junit.runner.RunWith
 class LiveVisionSmokeTest {
     @Test
     fun queueLabelMatchingNormalizesSplitAndPunctuatedLabelsButRejectsGenericButtons() {
-        assertEquals("find opponent", normalizeQueueLabel("Find\\nOpponent!"))
+        assertEquals("find opponent", normalizeQueueLabel("Find\nOpponent!"))
         assertEquals("quick play", normalizeQueueLabel("Quick-Play"))
         assertEquals("join table", normalizeQueueLabel("JOIN   TABLE"))
 
