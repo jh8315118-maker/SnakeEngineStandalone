@@ -1,27 +1,27 @@
 from pathlib import Path
+import re
 
-path = Path("source/SnakeEngineStandalone/lib/screens/home_screen.dart")
-source = path.read_text()
-source = source.replace(
-    "import '../services/preferences_service.dart';\n",
-    "import '../services/preferences_service.dart';\nimport 'activation_screen.dart';\n",
-    1,
-)
-needle = """              ListTile(
-                leading: const Icon(Icons.gamepad_rounded, color: Color(0xFF7CF000)),
-                title: const Text('Game Detection'),
-                subtitle: const Text('Detect when a supported game is foreground'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => Navigator.push<void>(
-                  context,
-                  MaterialPageRoute<void>(builder: (_) => const GameDetectionScreen()),
-                ),
-              ),
-              const Divider(indent: 16, endIndent: 16),
-              ListTile(
+project = Path("source/SnakeEngineStandalone")
+home_path = project / "lib/screens/home_screen.dart"
+home = home_path.read_text()
+
+imports = [
+    "import 'activation_screen.dart';",
+    "import 'practice_trajectory_screen.dart';",
+    "import 'game_detection_screen.dart';",
+]
+anchor = "import '../services/preferences_service.dart';"
+if anchor not in home:
+    raise SystemExit("Could not find the home screen imports")
+for item in imports:
+    if item not in home:
+        home = home.replace(anchor, anchor + "\n" + item, 1)
+
+profile_tile = """              ListTile(
                 leading: const Icon(Icons.person_outline_rounded, color: Color(0xFF7CF000)),
                 title: const Text('Profile'),"""
-insert = """              ListTile(
+tiles = [
+    ("""              ListTile(
                 leading: const Icon(Icons.phonelink_lock_rounded, color: Color(0xFF7CF000)),
                 title: const Text('Device Activation'),
                 subtitle: const Text('Activate and manage this one-device license'),
@@ -32,27 +32,8 @@ insert = """              ListTile(
                 ),
               ),
               const Divider(indent: 16, endIndent: 16),
-              ListTile(
-                leading: const Icon(Icons.person_outline_rounded, color: Color(0xFF7CF000)),
-                title: const Text('Profile'),"""
-if "import 'activation_screen.dart';" not in source:
-    raise SystemExit("Could not add activation screen import")
-if "title: const Text('Device Activation')" not in source:
-    if needle not in source:
-        raise SystemExit("Could not find Tools & Support insertion point")
-    source = source.replace(needle, insert, 1)
-source = source.replace("'NO ACCOUNT  ·  NO ACTIVATION'", "'ONE-DEVICE ACTIVATION'")
-
-source = source.replace(
-    "import 'activation_screen.dart';\n",
-    "import 'activation_screen.dart';\nimport 'practice_trajectory_screen.dart';\nimport 'game_detection_screen.dart';\n",
-    1,
-)
-practice_needle = """              const Divider(indent: 16, endIndent: 16),
-              ListTile(
-                leading: const Icon(Icons.person_outline_rounded, color: Color(0xFF7CF000)),"""
-practice_insert = """              const Divider(indent: 16, endIndent: 16),
-              ListTile(
+""", "title: const Text('Device Activation')"),
+    ("""              ListTile(
                 leading: const Icon(Icons.alt_route_rounded, color: Color(0xFF7CF000)),
                 title: const Text('Trajectory Practice'),
                 subtitle: const Text('Offline cushion and angle preview'),
@@ -63,29 +44,41 @@ practice_insert = """              const Divider(indent: 16, endIndent: 16),
                 ),
               ),
               const Divider(indent: 16, endIndent: 16),
-              ListTile(
-                leading: const Icon(Icons.person_outline_rounded, color: Color(0xFF7CF000)),"""
-if "title: const Text('Trajectory Practice')" not in source:
-    if practice_needle not in source:
-        raise SystemExit("Could not find practice screen insertion point")
-    source = source.replace(practice_needle, practice_insert, 1)
+""", "title: const Text('Trajectory Practice')"),
+    ("""              ListTile(
+                leading: const Icon(Icons.gamepad_rounded, color: Color(0xFF7CF000)),
+                title: const Text('Game Detection'),
+                subtitle: const Text('Detect when a supported game is foreground'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.push<void>(
+                  context,
+                  MaterialPageRoute<void>(builder: (_) => const GameDetectionScreen()),
+                ),
+              ),
+              const Divider(indent: 16, endIndent: 16),
+""", "title: const Text('Game Detection')"),
+]
+for tile, marker in tiles:
+    if marker not in home:
+        if profile_tile not in home:
+            raise SystemExit(f"Could not find Tools & Support insertion point for {marker}")
+        home = home.replace(profile_tile, tile + profile_tile, 1)
 
-path.write_text(source)
+home = home.replace("'NO ACCOUNT  ·  NO ACTIVATION'", "'ONE-DEVICE ACTIVATION'")
+home_path.write_text(home)
 
-main_path = Path("source/SnakeEngineStandalone/lib/main.dart")
-main_source = main_path.read_text()
-if "widgets/license_gate.dart" not in main_source:
-    main_source = main_source.replace(
-        "import 'screens/home_screen.dart';\n",
-        "import 'screens/home_screen.dart';\nimport 'widgets/license_gate.dart';\n",
+main_path = project / "lib/main.dart"
+main = main_path.read_text()
+if "widgets/license_gate.dart" not in main:
+    main = main.replace(
+        "import 'screens/home_screen.dart';",
+        "import 'screens/home_screen.dart';\nimport 'widgets/license_gate.dart';",
         1,
     )
-    main_source = main_source.replace("home: const HomeScreen(),", "home: const LicenseGate(child: HomeScreen()),", 1)
-    main_path.write_text(main_source)
+    main = main.replace("home: const HomeScreen(),", "home: const LicenseGate(child: HomeScreen()),", 1)
+    main_path.write_text(main)
 
-
-
-# Android Usage Access bridge
+# Android Usage Access bridge for foreground-app detection.
 activity_files = list((project / "android/app/src/main/kotlin").rglob("MainActivity.kt"))
 if len(activity_files) != 1:
     raise SystemExit(f"Expected exactly one MainActivity.kt, found {len(activity_files)}")
@@ -109,6 +102,7 @@ if channel_name not in activity:
         raise SystemExit("MainActivity.kt has no package declaration")
     missing = [item for item in imports if item not in activity]
     activity = activity[:package_match.end()] + "\n" + "\n".join(missing) + activity[package_match.end():]
+
     body = '''
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -128,8 +122,11 @@ if channel_name not in activity:
 
     private fun hasUsageAccess(): Boolean {
         val appOps = getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
-        return appOps.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), packageName) ==
-            AppOpsManager.MODE_ALLOWED
+        return appOps.checkOpNoThrow(
+            AppOpsManager.OPSTR_GET_USAGE_STATS,
+            Process.myUid(),
+            packageName
+        ) == AppOpsManager.MODE_ALLOWED
     }
 
     private fun currentForegroundPackage(): String? {
@@ -155,8 +152,8 @@ if channel_name not in activity:
         return if (newestEventWasForeground) newestPackage else null
     }
 '''
-    pattern = re.compile(r"class\s+MainActivity\s*:\s*FlutterActivity\s*\(\s*\)\s*(?:\{\s*\})?")
-    if not pattern.search(activity):
+    class_pattern = re.compile(r"class\s+MainActivity\s*:\s*FlutterActivity\s*\(\s*\)\s*(?:\{\s*\})?")
+    if not class_pattern.search(activity):
         raise SystemExit("MainActivity is not the expected FlutterActivity subclass; refusing unsafe rewrite")
-    activity = pattern.sub("class MainActivity : FlutterActivity() {\n" + body + "\n}", activity, count=1)
+    activity = class_pattern.sub("class MainActivity : FlutterActivity() {\n" + body + "\n}", activity, count=1)
     activity_path.write_text(activity)
