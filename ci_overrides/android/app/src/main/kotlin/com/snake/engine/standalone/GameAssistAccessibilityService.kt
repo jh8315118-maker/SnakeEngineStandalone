@@ -100,9 +100,17 @@ class GameAssistAccessibilityService : AccessibilityService() {
         foregroundPackage = when {
             rootPackage == gamePackage || rootPackage == carromPackage -> rootPackage
             eventPackage == gamePackage || eventPackage == carromPackage -> eventPackage
+            !rootPackage.isNullOrBlank() -> rootPackage
+            eventPackage == packageName && (foregroundPackage == gamePackage || foregroundPackage == carromPackage) ->
+                foregroundPackage
             !eventPackage.isNullOrBlank() -> eventPackage
-            else -> rootPackage
+            else -> foregroundPackage
         }
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+            .putString("foreground_package", foregroundPackage)
+            .putInt("last_accessibility_event_type", event?.eventType ?: -1)
+            .putLong("last_accessibility_event_at", System.currentTimeMillis())
+            .apply()
         val supportedGame = foregroundPackage == gamePackage || foregroundPackage == carromPackage
         if (supportedGame) ensureControlPanel() else removeControlPanel()
         refreshControlPanel()
@@ -388,7 +396,12 @@ class GameAssistAccessibilityService : AccessibilityService() {
                         )
                     } else null
                     complete(frame, assistActive)
-                } catch (_: RuntimeException) {
+                } catch (error: RuntimeException) {
+                    val message = "Screen analysis failed: ${error.javaClass.simpleName}"
+                    getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                        .putString("live_assist_error", message)
+                        .putString("diagnostic_status", message)
+                        .apply()
                     complete(null, assistActive)
                 } finally {
                     bitmap.recycle()
@@ -1001,6 +1014,7 @@ class GameAssistAccessibilityService : AccessibilityService() {
                     !cueFound -> "Pool table found · cue ball not identified"
                     !hasObjects -> "Pool table found · waiting for visible object balls"
                     !matchDetected -> "Pool table found · verifying pocket geometry"
+                    matchDetected && !liveHudConfirmed -> "Pool table geometry confirmed · HUD OCR unavailable"
                     direction != null && recommendedDirection != null -> "8 Ball Pool match detected · live aim and best-shot guide"
                     direction != null -> "8 Ball Pool match detected · live aim line found"
                     recommendedShot.isNotEmpty() -> "8 Ball Pool match detected · best-shot guide"
