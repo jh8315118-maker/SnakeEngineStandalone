@@ -22,7 +22,7 @@ This is an independent implementation informed by static inspection of user-supp
 
 ## Known incomplete or unavailable behavior
 
-- The trajectory preview does not yet model ball-to-ball collision, pockets, spin, throw, or game-specific table rules.
+- The offline trajectory preview now identifies the first object-ball collision, draws the ghost-ball contact point, and predicts ideal equal-mass cue/object-ball paths with cushion reflections. It still does not model pockets, spin, throw, cloth friction, or game-specific table rules.
 - Foreground detection is currently refreshed while the detection screen is open; there is no background monitor or live in-game overlay.
 - Foreground-app detection cannot determine whether a live match/table is active. Exact live-match detection cannot be recovered from the reference APK's compiled/stripped Flutter and native libraries without original source or a controlled instrumented reference build.
 - Proprietary game-process hooks, memory reading/injection, anti-cheat bypass, and automatic competitive gameplay are not part of this independent build.
