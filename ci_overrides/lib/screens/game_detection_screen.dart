@@ -23,6 +23,7 @@ class _GameDetectionScreenState extends State<GameDetectionScreen> with WidgetsB
   double _matchConfidence = 0, _autoPlayPower = 48;
   String _matchStatus = 'Waiting for 8 Ball Pool';
   String _autoPlayStatus = 'Disabled', _autoQueueStatus = 'Disabled';
+  String _autoPlayMode = 'pro_fast';
   String? _foregroundPackage, _error;
 
   @override
@@ -153,6 +154,7 @@ class _GameDetectionScreenState extends State<GameDetectionScreen> with WidgetsB
         _channel.invokeMethod<int>('getAutoPlayPower'),
         _channel.invokeMethod<String>('getAutoPlayStatus'),
         _channel.invokeMethod<String>('getAutoQueueStatus'),
+        _channel.invokeMethod<String>('getAutoPlayMode'),
       ]);
       if (mounted) {
         setState(() {
@@ -166,6 +168,7 @@ class _GameDetectionScreenState extends State<GameDetectionScreen> with WidgetsB
           _autoPlayPower = (results[7] as int? ?? 48).toDouble();
           _autoPlayStatus = results[8] as String? ?? 'Disabled';
           _autoQueueStatus = results[9] as String? ?? 'Disabled';
+          _autoPlayMode = results[10] as String? ?? 'pro_fast';
         });
       }
     } catch (_) {
@@ -228,6 +231,15 @@ class _GameDetectionScreenState extends State<GameDetectionScreen> with WidgetsB
       await _refreshAssistStatus();
     } on PlatformException catch (e) {
       if (mounted) setState(() => _error = e.message ?? 'Could not change Auto Queue.');
+    }
+  }
+
+  Future<void> _setAutoPlayMode(String value) async {
+    setState(() => _autoPlayMode = value);
+    try {
+      await _channel.invokeMethod<bool>('setAutoPlayMode', {'value': value});
+    } on PlatformException catch (e) {
+      if (mounted) setState(() => _error = e.message ?? 'Could not save Auto Play mode.');
     }
   }
 
@@ -368,6 +380,21 @@ class _GameDetectionScreenState extends State<GameDetectionScreen> with WidgetsB
                       : 'Auto-aims toward a clear pocket path, then releases at the selected power'),
                   ),
                   if (_autoPlayEnabled) ...[
+                    Padding(
+                      padding: const EdgeInsets.only(left: 16, right: 8, top: 6),
+                      child: DropdownButtonFormField<String>(
+                        value: _autoPlayMode,
+                        decoration: const InputDecoration(labelText: 'Auto Play mode'),
+                        items: const [
+                          DropdownMenuItem(value: 'pro_fast', child: Text('Pro Fast — Balanced')),
+                          DropdownMenuItem(value: 'pro_player', child: Text('Pro Player — Advanced tactics')),
+                          DropdownMenuItem(value: 'fast_mode', child: Text('Fast Mode — Quick matches')),
+                        ],
+                        onChanged: (value) {
+                          if (value != null) _setAutoPlayMode(value);
+                        },
+                      ),
+                    ),
                     Padding(
                       padding: const EdgeInsets.only(left: 16, right: 8, top: 4),
                       child: Row(children: [
