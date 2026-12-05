@@ -361,7 +361,7 @@ if ocr_dependency not in gradle_source:
     if "dependencies {}" in gradle_source:
         gradle_source = gradle_source.replace(
             "dependencies {}",
-            "dependencies {\\n    " + ocr_dependency + "\\n}",
+            "dependencies {\n    " + ocr_dependency + "\n}",
             1,
         )
     elif "dependencies {" in gradle_source:
