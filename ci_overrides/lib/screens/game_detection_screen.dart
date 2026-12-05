@@ -335,7 +335,7 @@ class _GameDetectionScreenState extends State<GameDetectionScreen> with WidgetsB
                     style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 0.7)),
                   const SizedBox(height: 8),
                   const Text(
-                    'Local screen analysis detects the 8 Ball Pool table, cue ball, object balls, and pockets. It draws a best-shot guide when no live aiming line is visible. Auto Play can release a shot only when a match and your active aiming line are both detected.',
+                    'Local screen analysis detects the 8 Ball Pool table, cue ball, object balls, and pockets. It draws a best-shot guide when no live aiming line is visible. Auto Play releases only when a match, a readable aiming line, and an explicit "Your turn" / "Your shot" / "Your move" HUD indicator are all detected. If the indicator is missing or unclear, it waits instead of firing.',
                     style: TextStyle(color: Colors.white70, fontSize: 12, height: 1.4)),
                   const SizedBox(height: 8),
                   if (!_assistServiceEnabled) ...[
