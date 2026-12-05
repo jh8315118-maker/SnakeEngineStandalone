@@ -1,0 +1,24 @@
+# Snake Engine Standalone
+
+An independent, keyless Android recreation scaffold built from the user-provided recovery ZIP and reference APK.
+
+## Source
+
+The complete public-safe source bundle is [SnakeEngineStandalone_PublicSource.zip](./SnakeEngineStandalone_PublicSource.zip). It contains the Flutter app, Android project, app assets, tests, and documentation. Original APK binaries, extracted proprietary native/Dart code, and private signing material are intentionally excluded.
+
+## Rebuilt local features
+
+- Separate package ID: `com.snake.engine.standalone`
+- Local dashboard and supported-game list (8 Ball Pool, Carrom Pool, Soccer Stars)
+- Installed-app detection, launch handoff, Play Store handoff, and refresh
+- Local settings and device information
+- Help/community links
+- No activation keys, seller login, subscriptions, remote licensing, or device locking
+
+## Recovery limits
+
+The reference APK contains compiled Dart/native code. The available files do not include the original Flutter source or proprietary native engine source, so this repository does not claim to reproduce that engine or its hidden behaviors.
+
+## Build verification
+
+[GitHub Actions](./actions) runs source validation, Flutter analysis, widget tests, an Android release build, Android signature verification, and an emulator install/launch check. The CI signing key is disposable and the test APK is not published. A final installable APK still requires a persistent signing identity and physical-device checks.
