@@ -224,12 +224,26 @@ void main() {
     expect(find.text('Auto Play'), findsOneWidget);
     expect(find.text('Auto Queue'), findsOneWidget);
 
-    await tester.tap(find.byType(Switch).at(1));
+    final autoPlaySwitch = find.descendant(
+      of: find.widgetWithText(SwitchListTile, 'Auto Play'),
+      matching: find.byType(Switch),
+    );
+    await tester.ensureVisible(autoPlaySwitch);
+    await tester.pumpAndSettle();
+    await tester.tap(autoPlaySwitch);
     await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
     expect(autoPlay, isTrue);
 
-    await tester.tap(find.byType(Switch).at(2));
+    final autoQueueSwitch = find.descendant(
+      of: find.widgetWithText(SwitchListTile, 'Auto Queue'),
+      matching: find.byType(Switch),
+    );
+    await tester.ensureVisible(autoQueueSwitch);
+    await tester.pumpAndSettle();
+    await tester.tap(autoQueueSwitch);
     await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
     expect(autoQueue, isTrue);
   });
 
@@ -251,8 +265,15 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
     expect(find.text('Live trajectory lines'), findsOneWidget);
-    await tester.tap(find.byType(Switch));
+    final liveAssistSwitch = find.descendant(
+      of: find.widgetWithText(SwitchListTile, 'Live trajectory lines'),
+      matching: find.byType(Switch),
+    );
+    await tester.ensureVisible(liveAssistSwitch);
+    await tester.pumpAndSettle();
+    await tester.tap(liveAssistSwitch);
     await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
     expect(enabled, isTrue);
     expect(find.text('Enabled — 8 Ball Pool only'), findsOneWidget);
   });
