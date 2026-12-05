@@ -44,6 +44,7 @@ jobs:
           install -D ci_overrides/lib/screens/game_detection_screen.dart "$PROJECT/lib/screens/game_detection_screen.dart"
           install -D ci_overrides/android/app/src/main/kotlin/com/snake/engine/standalone/GameAssistAccessibilityService.kt "$PROJECT/android/app/src/main/kotlin/com/snake/engine/standalone/GameAssistAccessibilityService.kt"
           install -D ci_overrides/android/app/src/main/res/xml/game_assist_accessibility_service.xml "$PROJECT/android/app/src/main/res/xml/game_assist_accessibility_service.xml"
+          install -D ci_overrides/android/app/src/androidTest/kotlin/com/snake/engine/standalone/LiveVisionSmokeTest.kt "$PROJECT/android/app/src/androidTest/kotlin/com/snake/engine/standalone/LiveVisionSmokeTest.kt"
           install -D ci_overrides/test/trajectory_test.dart "$PROJECT/test/trajectory_test.dart"
           install -D ci_overrides/test/game_detection_screen_test.dart "$PROJECT/test/game_detection_screen_test.dart"
           install -D ci_overrides/android/app/src/main/AndroidManifest.xml "$PROJECT/android/app/src/main/AndroidManifest.xml"
@@ -193,7 +194,7 @@ jobs:
           disable-linux-hw-accel: false
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
           disable-animations: true
-          script: cd source/SnakeEngineStandalone && ./scripts/device_smoke_test.sh
+          script: cd source/SnakeEngineStandalone && (cd android && ./gradlew connectedDebugAndroidTest) && ./scripts/device_smoke_test.sh
 
       - name: Calculate APK checksum
         working-directory: source/SnakeEngineStandalone
