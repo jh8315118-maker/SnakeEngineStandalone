@@ -650,7 +650,7 @@ class GameAssistAccessibilityService : AccessibilityService() {
                 // the interactive table from a static table preview when OCR cannot
                 // read the small player-name HUD.
                 val leftPowerControl = hasVerticalControlStrip(
-                    px, w, h, table.left * .08f, table.left * .68f,
+                    px, w, h, (table.left * .08f).toInt(), (table.left * .68f).toInt(),
                     table.top, table.bottom
                 )
                 val rightAimControl = hasVerticalControlStrip(
