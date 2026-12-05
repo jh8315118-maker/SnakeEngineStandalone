@@ -592,7 +592,7 @@ class GameAssistAccessibilityService : AccessibilityService() {
             return
         }
 
-        val signature = lines.map { normalize(it.text) + "@" + it.bounds.centerX() / 20 + ":" + it.bounds.centerY() / 20 }
+        val signature = lines.map { normalizeQueueLabel(it.text) + "@" + it.bounds.centerX() / 20 + ":" + it.bounds.centerY() / 20 }
             .filter { it.isNotBlank() }.sorted().joinToString("|")
         val now = System.currentTimeMillis()
         if (signature == lastQueueSignature || now - lastQueueActionAt < 2500L) return
