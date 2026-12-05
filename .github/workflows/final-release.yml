@@ -99,9 +99,32 @@ jobs:
           printf 'SHA256: %s\n' "$CERT_FINGERPRINT" > "$RUNNER_TEMP/release_certificate_info.txt"
           echo "CERT_INFO=$RUNNER_TEMP/release_certificate_info.txt" >> "$GITHUB_ENV"
 
+      - name: Cache Gradle dependencies
+        uses: actions/cache@v5
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('source/SnakeEngineStandalone/android/**/*.gradle*', 'source/SnakeEngineStandalone/android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
+
       - name: Analyze, test, build, and verify final signed APK
         working-directory: source/SnakeEngineStandalone
-        run: ./scripts/build_release.sh
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            echo "Build attempt $attempt of 3"
+            if ./scripts/build_release.sh; then
+              exit 0
+            fi
+            status=$?
+            if [[ "$attempt" -eq 3 ]]; then
+              exit "$status"
+            fi
+            sleep $((attempt * 30))
+          done
 
       - name: Enable KVM for Android emulator
         run: |
