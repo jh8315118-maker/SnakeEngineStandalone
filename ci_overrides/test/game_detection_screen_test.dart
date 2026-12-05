@@ -179,6 +179,7 @@ void main() {
   testWidgets('live match status and Auto Play and Auto Queue settings are connected', (tester) async {
     var autoPlay = false;
     var autoQueue = false;
+    var autoPlayMode = 'pro_fast';
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async {
       switch (call.method) {
@@ -202,6 +203,11 @@ void main() {
           return 48;
         case 'getAutoPlayStatus':
           return 'Ready';
+        case 'getAutoPlayMode':
+          return autoPlayMode;
+        case 'setAutoPlayMode':
+          autoPlayMode = (call.arguments as Map)['value'] as String;
+          return true;
         case 'getAutoQueueStatus':
           return 'Ready';
         case 'setAutoPlayEnabled':
@@ -234,6 +240,15 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
     expect(autoPlay, isTrue);
+
+    final modeDropdown = find.byType(DropdownButtonFormField<String>);
+    await tester.ensureVisible(modeDropdown);
+    await tester.pumpAndSettle();
+    await tester.tap(modeDropdown);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Fast Mode — Quick matches').last);
+    await tester.pump();
+    expect(autoPlayMode, 'fast_mode');
 
     final autoQueueSwitch = find.descendant(
       of: find.widgetWithText(SwitchListTile, 'Auto Queue'),
