@@ -71,6 +71,15 @@ class LiveVisionSmokeTest {
     }
 
     @Test
+    fun ballPixelFilterIncludesBlackEightBallWithoutAcceptingDarkScreenBackground() {
+        assertTrue(isBallCandidatePixel(Color.rgb(34, 35, 36)))
+        assertFalse(isBallCandidatePixel(Color.rgb(18, 22, 28)))
+        assertTrue(isBallCandidatePixel(Color.rgb(220, 42, 48)))
+        assertTrue(isBallCandidatePixel(Color.rgb(40, 100, 220)))
+        assertTrue(isBallCandidatePixel(Color.WHITE))
+    }
+
+    @Test
     fun syntheticPoolTableProducesMatchAndTrajectoryPaths() {
         val bitmap = Bitmap.createBitmap(520, 312, Bitmap.Config.ARGB_8888)
         try {
@@ -91,10 +100,12 @@ class LiveVisionSmokeTest {
             val cue = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
             val red = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(220, 42, 48) }
             val blue = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(40, 100, 220) }
+            val eightBall = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(34, 35, 36) }
             val balls = listOf(
                 Triple(180f, 150f, cue),
                 Triple(305f, 105f, red),
-                Triple(350f, 205f, blue)
+                Triple(350f, 205f, blue),
+                Triple(390f, 150f, eightBall)
             )
             balls.forEach { (x, y, paint) ->
                 canvas.drawCircle(x, y, 8f, ballOutline)
@@ -104,7 +115,7 @@ class LiveVisionSmokeTest {
             val result = GameAssistAccessibilityService.analyzeScreenshotForTest(bitmap)
             assertTrue("Geometry-based match detection should recognize the table and balls", result[0] >= 1f)
             assertTrue("The vision model should generate at least one trajectory path", result[1] >= 1f)
-            assertTrue("Cue and object balls should be detected", result[2] >= 3f)
+            assertTrue("Cue, colored balls, and the black 8-ball should be detected", result[2] >= 4f)
             assertTrue("Detection confidence should be non-zero", result[3] > 0.5f)
         } finally {
             bitmap.recycle()
