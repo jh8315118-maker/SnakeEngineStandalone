@@ -311,7 +311,11 @@ class GameAssistAccessibilityService : AccessibilityService() {
                 else -> 5
             }
         }.firstOrNull() ?: run {
-            recordAutomationStatus("auto_queue_status", "Scanning for a Play, Join, or Find Match control")
+            // The queue control has disappeared (for example, a match started).
+            // Clear the screen fingerprint so the same lobby can be queued again
+            // when it returns after the match ends.
+            lastQueueSignature = null
+            recordAutomationStatus("auto_queue_status", "Scanning for a Find Match, Quick Play, or Join Table control")
             return
         }
 
@@ -533,7 +537,13 @@ class GameAssistAccessibilityService : AccessibilityService() {
         }
         val signature = labels.distinct().sorted().joinToString("|")
         val now = System.currentTimeMillis()
-        if (chosen == null || signature == lastQueueSignature || now - lastQueueActionAt < 2500L) return
+        if (chosen == null) {
+            // Reset after leaving the queue screen so a later return to the same
+            // lobby can trigger AutoQueue again without a permanent fingerprint lock.
+            lastQueueSignature = null
+            return
+        }
+        if (signature == lastQueueSignature || now - lastQueueActionAt < 2500L) return
         val bounds = chosenTargetBounds ?: return
         if (bounds.width() < 8 || bounds.height() < 8) return
         if (hasNearbyPaymentContext(screenText, bounds)) {
