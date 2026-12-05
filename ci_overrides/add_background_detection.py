@@ -360,8 +360,16 @@ values_dir = project / "android/app/src/main/res/values"
 values_dir.mkdir(parents=True, exist_ok=True)
 strings_path = values_dir / "strings.xml"
 strings = strings_path.read_text() if strings_path.exists() else '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n</resources>\n'
-if "live_assist_accessibility_description" not in strings:
-    description = '''    <string name="live_assist_accessibility_description">When enabled, Snake Engine reads the visible 8 Ball Pool screen on this device to estimate cue and ball positions and draw non-interactive trajectory guides. It does not control gameplay.</string>\n'''
+description = '''    <string name="live_assist_accessibility_description">When enabled, Snake Engine analyzes the visible 8 Ball Pool screen locally to estimate the table, cue, balls, and shot paths. When you separately enable Auto Play or Auto Queue, it can send touch gestures to adjust aim, release a shot, or select a recognized matchmaking control. You can turn these features off in Snake Engine at any time.</string>\n'''
+if "name=\"live_assist_accessibility_description\"" in strings:
+    strings = re.sub(
+        r'<string name="live_assist_accessibility_description">.*?</string>',
+        description.strip(),
+        strings,
+        count=1,
+        flags=re.DOTALL,
+    )
+else:
     strings = strings.replace("</resources>", description + "</resources>")
 strings_path.write_text(strings)
 
