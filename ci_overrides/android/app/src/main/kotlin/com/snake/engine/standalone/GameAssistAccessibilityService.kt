@@ -247,9 +247,11 @@ class GameAssistAccessibilityService : AccessibilityService() {
                 1400L,
                 TimeUnit.MILLISECONDS
             )
-            result.textBlocks.mapNotNull { block ->
-                val rect = block.boundingBox ?: return@mapNotNull null
-                ScreenText(block.text, Rect(rect))
+            result.textBlocks.flatMap { block ->
+                block.lines.mapNotNull { line ->
+                    val rect = line.boundingBox ?: return@mapNotNull null
+                    ScreenText(line.text, Rect(rect))
+                }
             }
         } catch (_: Exception) {
             emptyList()
@@ -280,7 +282,10 @@ class GameAssistAccessibilityService : AccessibilityService() {
                 "play" -> 4
                 else -> 5
             }
-        }.firstOrNull() ?: return
+        }.firstOrNull() ?: run {
+            recordAutomationStatus("auto_queue_status", "Scanning for a Play, Join, or Find Match control")
+            return
+        }
 
         val signature = lines.map { normalize(it.text) + "@" + it.bounds.centerX() / 20 + ":" + it.bounds.centerY() / 20 }
             .filter { it.isNotBlank() }.sorted().joinToString("|")
