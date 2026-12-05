@@ -1,17 +1,19 @@
 import 'dart:math' as math;
 
-/// Clean-room 2D ray/table model for a local billiards practice visualizer.
-/// Coordinates are normalized to [0, 1]. This is geometry, not a live-game hook.
+/// Clean-room 2D billiards geometry for an offline practice visualizer.
+/// Coordinates are normalized to [0, 1]. No game memory or input is accessed.
 class Vec2 {
   const Vec2(this.x, this.y);
   final double x;
   final double y;
   Vec2 operator +(Vec2 other) => Vec2(x + other.x, y + other.y);
+  Vec2 operator -(Vec2 other) => Vec2(x - other.x, y - other.y);
   Vec2 operator *(double scale) => Vec2(x * scale, y * scale);
+  double dot(Vec2 other) => x * other.x + y * other.y;
   double get length => math.sqrt(x * x + y * y);
   Vec2 normalized() {
     final l = length;
-    if (l == 0) throw ArgumentError('Direction cannot be zero');
+    if (l <= 1e-12) throw ArgumentError('Direction cannot be zero');
     return Vec2(x / l, y / l);
   }
 }
@@ -22,13 +24,63 @@ class TableBounds {
   final double left, top, right, bottom;
 }
 
+class PracticeBall {
+  const PracticeBall({
+    required this.id,
+    required this.center,
+    this.radius = 0.012,
+  });
+  final String id;
+  final Vec2 center;
+  final double radius;
+}
+
 class TrajectoryResult {
   const TrajectoryResult(this.points, this.rebounds);
   final List<Vec2> points;
   final int rebounds;
 }
 
-/// Traces a centerline and reflects it from rectangular cushion boundaries.
+class ShotPrediction {
+  const ShotPrediction({
+    required this.cuePath,
+    required this.cueRebounds,
+    this.targetBallId,
+    this.ghostBallCenter,
+    this.objectPath = const [],
+    this.objectRebounds = 0,
+  });
+
+  final List<Vec2> cuePath;
+  final int cueRebounds;
+  final String? targetBallId;
+  final Vec2? ghostBallCenter;
+  final List<Vec2> objectPath;
+  final int objectRebounds;
+
+  bool get hitObjectBall => targetBallId != null;
+}
+
+double _firstRailDistance({
+  required Vec2 origin,
+  required Vec2 direction,
+  required TableBounds bounds,
+  required double ballRadius,
+}) {
+  final minX = bounds.left + ballRadius;
+  final maxX = bounds.right - ballRadius;
+  final minY = bounds.top + ballRadius;
+  final maxY = bounds.bottom - ballRadius;
+  var tx = double.infinity;
+  var ty = double.infinity;
+  if (direction.x > 1e-10) tx = (maxX - origin.x) / direction.x;
+  if (direction.x < -1e-10) tx = (minX - origin.x) / direction.x;
+  if (direction.y > 1e-10) ty = (maxY - origin.y) / direction.y;
+  if (direction.y < -1e-10) ty = (minY - origin.y) / direction.y;
+  return math.min(tx, ty);
+}
+
+/// Traces a ball centerline and reflects it from rectangular cushion boundaries.
 /// [maxRebounds] is clamped to 0..12 to prevent runaway paths.
 TrajectoryResult traceRectangularTable({
   required Vec2 origin,
@@ -46,25 +98,29 @@ TrajectoryResult traceRectangularTable({
   if (origin.x < minX || origin.x > maxX || origin.y < minY || origin.y > maxY) {
     throw ArgumentError('Origin must be inside playable table bounds');
   }
+
   var d = direction.normalized();
   var p = origin;
   final points = <Vec2>[origin];
   final limit = maxRebounds.clamp(0, 12);
   var rebounds = 0;
   for (var step = 0; step <= limit; step++) {
-    var tx = double.infinity;
-    var ty = double.infinity;
-    if (d.x > 1e-10) tx = (maxX - p.x) / d.x;
-    if (d.x < -1e-10) tx = (minX - p.x) / d.x;
-    if (d.y > 1e-10) ty = (maxY - p.y) / d.y;
-    if (d.y < -1e-10) ty = (minY - p.y) / d.y;
-    final t = tx < ty ? tx : ty;
+    final tx = d.x > 1e-10
+        ? (maxX - p.x) / d.x
+        : d.x < -1e-10
+            ? (minX - p.x) / d.x
+            : double.infinity;
+    final ty = d.y > 1e-10
+        ? (maxY - p.y) / d.y
+        : d.y < -1e-10
+            ? (minY - p.y) / d.y
+            : double.infinity;
+    final t = math.min(tx, ty);
     if (!t.isFinite || t < 0) break;
     p = p + d * t;
     points.add(p);
     if (step == limit) break;
-    const epsilon = 1e-8;
-    if ((tx - ty).abs() < epsilon) {
+    if ((tx - ty).abs() < 1e-8) {
       d = Vec2(-d.x, -d.y);
     } else if (tx < ty) {
       d = Vec2(-d.x, d.y);
@@ -74,4 +130,90 @@ TrajectoryResult traceRectangularTable({
     rebounds++;
   }
   return TrajectoryResult(List.unmodifiable(points), rebounds);
+}
+
+/// Predicts a first object-ball collision and both post-impact directions.
+///
+/// It uses circle contact geometry and an ideal equal-mass, frictionless
+/// collision: the target receives the cue ball's normal velocity component,
+/// while the cue ball retains the tangential component. Cushions are modeled
+/// as perfectly elastic rectangular reflections. Spin, throw, pockets,
+/// cloth friction and game-specific rules are not included.
+ShotPrediction predictPracticeShot({
+  required Vec2 cueCenter,
+  required Vec2 direction,
+  required List<PracticeBall> objectBalls,
+  TableBounds bounds = const TableBounds(),
+  double cueRadius = 0.012,
+  int maxRebounds = 4,
+}) {
+  if (cueRadius <= 0) throw ArgumentError.value(cueRadius, 'cueRadius');
+  final d = direction.normalized();
+  final railDistance = _firstRailDistance(
+    origin: cueCenter,
+    direction: d,
+    bounds: bounds,
+    ballRadius: cueRadius,
+  );
+
+  PracticeBall? hit;
+  var hitDistance = double.infinity;
+  for (final ball in objectBalls) {
+    if (ball.radius <= 0) throw ArgumentError.value(ball.radius, 'ball.radius');
+    final relative = ball.center - cueCenter;
+    final projection = relative.dot(d);
+    if (projection <= 0) continue;
+    final perpendicularSquared = relative.dot(relative) - projection * projection;
+    final combinedRadius = cueRadius + ball.radius;
+    final discriminant = combinedRadius * combinedRadius - perpendicularSquared;
+    if (discriminant < 0) continue;
+    final nearContact = projection - math.sqrt(math.max(0, discriminant));
+    if (nearContact > 1e-8 && nearContact < hitDistance && nearContact < railDistance) {
+      hit = ball;
+      hitDistance = nearContact;
+    }
+  }
+
+  if (hit == null) {
+    final cuePath = traceRectangularTable(
+      origin: cueCenter,
+      direction: d,
+      bounds: bounds,
+      ballRadius: cueRadius,
+      maxRebounds: maxRebounds,
+    );
+    return ShotPrediction(cuePath: cuePath.points, cueRebounds: cuePath.rebounds);
+  }
+
+  final ghostCenter = cueCenter + d * hitDistance;
+  final normal = (hit.center - ghostCenter).normalized();
+  final normalSpeed = d.dot(normal);
+  final objectVelocity = normal * normalSpeed;
+  final cueVelocity = d - objectVelocity;
+
+  final cuePath = cueVelocity.length <= 1e-8
+      ? TrajectoryResult([ghostCenter], 0)
+      : traceRectangularTable(
+          origin: ghostCenter,
+          direction: cueVelocity,
+          bounds: bounds,
+          ballRadius: cueRadius,
+          maxRebounds: maxRebounds,
+        );
+  final objectPath = traceRectangularTable(
+    origin: hit.center,
+    direction: objectVelocity,
+    bounds: bounds,
+    ballRadius: hit.radius,
+    maxRebounds: maxRebounds,
+  );
+
+  return ShotPrediction(
+    cuePath: cuePath.points,
+    cueRebounds: cuePath.rebounds,
+    targetBallId: hit.id,
+    ghostBallCenter: ghostCenter,
+    objectPath: objectPath.points,
+    objectRebounds: objectPath.rebounds,
+  );
 }
