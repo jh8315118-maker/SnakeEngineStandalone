@@ -58,3 +58,9 @@ The public Snake Engine website currently advertises these feature categories:
 Sources: [Snake Engine public homepage](https://www.snakeengine.com/) and [public download/compatibility page](https://www.snakeengine.com/download). These are current public marketing pages, not a decompilation of version 2.2.6. Treat them as a secondary feature checklist only; they do not prove that every advertised feature existed in the exact user-supplied 2.2.6 APK, nor do they disclose implementation details.
 
 The public pages do not establish Auto Queue behavior. Do not add an Auto Queue implementation to the standalone app based solely on another engine's APK class names or marketing material.
+
+## Native/manifest observations
+
+The APK manifest declares a helper daemon, multiple proxy/transparent activities and services, and a VPN service. The native `libengine.so` dynamic imports include `process_vm_readv`, `mmap`, `mprotect`, `dlsym`, `dl_iterate_phdr`, and low-level process/thread functions. These are concrete signs that the original package includes native process/system integration beyond a simple Flutter launcher. They do not, by themselves, reveal which target process is inspected, what data is read, or the exact purpose of each helper component.
+
+The manifest does not declare `SYSTEM_ALERT_WINDOW`; therefore, do not assume a conventional Android draw-over-other-apps permission is how version 2.2.6 presents its UI. The proxy activities and native library require runtime investigation to understand. The standalone project intentionally does not copy the original VPN/proxy/daemon architecture or broad unrelated permissions.
