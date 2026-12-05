@@ -11,7 +11,7 @@ This audit is based on static inspection of the user-provided `SE_2.2.6.apk` on 
 | `Language`, `Select Language`, `selected_language`, `English`, `Filipino` | Language-selection UI and at least English and Filipino labels were present | Not implemented as a functional language selector yet |
 | `Update`, `Checking For Update`, `New Update`, `Update Now` | An update-check/update-prompt flow existed | Not implemented; original update endpoint/protocol is unknown |
 | `Share`, `Share...` | A share action existed | Implemented as an Android text-share sheet; original share payload is not known |
-| `assets/discord.svg`, `assets/facebook.svg`, `assets/telegram.svg`, `assets/whatsapp.svg` | These social-brand assets shipped in the APK | Help/support links exist, but the exact original destinations and share behavior need verification |
+| `assets/discord.svg`, `assets/facebook.svg`, `assets/telegram.svg`, `assets/whatsapp.svg` | These social-brand assets shipped in the APK | Help links now use the publicly confirmed Telegram channel, WhatsApp channel, and Facebook page. The original Discord invite is still unknown and is not replaced with a generic Discord homepage |
 | `Device ID:`, `Add Device`, `Shared Devices:`, device-added/removed messages | Device-management UI existed | Intentionally removed with the in-app key/device-locking system, per the user's latest scope |
 | `Subscription`, `Subscription Selection`, `Get Subscription`, `Features:`, subscription error messages | Subscription/feature-entitlement UI existed | Intentionally removed; no in-app account, activation, key, or subscription gate |
 | `Login`, `Login only for sellers`, Facebook login strings | Account/seller login UI existed | Intentionally removed; no seller/admin login |
@@ -35,7 +35,7 @@ The original APK contains a compiled Flutter AOT library (`libapp.so`) and a str
 1. Compare the complete supported-game list and original home-screen layout against the original APK at runtime.
 2. Implement and test the original language-selection flow once the full supported language list and translations are verified.
 3. Implement a safe update-check flow only after the original update source/protocol or an explicitly chosen standalone release source is established.
-4. Verify the restored Android share sheet's payload against the original app and recover exact social destinations from source/runtime evidence.
+4. Verify the restored Android share sheet's payload against the original app. Telegram, WhatsApp, and Facebook destinations are now grounded in public Snake Engine references; the original Discord invite remains unverified and is omitted.
 5. Add official-game version/signature compatibility checks only if the supported versions and rules can be verified.
 6. Validate foreground-game detection and any overlay behavior on physical Android devices. Current Usage Access detection only reports the foreground package; it does not identify a live match.
 7. Continue improving the offline trajectory practice model, while clearly distinguishing it from the original proprietary live engine until its behavior can be measured against controlled reference shots.
@@ -55,7 +55,7 @@ The public Snake Engine website currently advertises these feature categories:
 | Soccer Stars | Kick prediction, position guide, power control | Live field/player recognition, kick prediction overlay, position guide, and power control |
 | All supported games | Overlay-based activation and automatic compatibility updates are described on the public download page | Always-on foreground-game monitoring/overlay and verified game-version compatibility/update flow |
 
-Sources: [Snake Engine public homepage](https://www.snakeengine.com/) and [public download/compatibility page](https://www.snakeengine.com/download). These are current public marketing pages, not a decompilation of version 2.2.6. Treat them as a secondary feature checklist only; they do not prove that every advertised feature existed in the exact user-supplied 2.2.6 APK, nor do they disclose implementation details.
+Sources: [Snake Engine public homepage](https://www.snakeengine.com/), [public download/compatibility page](https://www.snakeengine.com/download), [official Telegram channel](https://t.me/SnakeEngine), and [Snake Engine announcement identifying its verified Facebook profile](https://www.issuewire.com/snake-engine-launches-its-official-telegram-channel-surpassing-200k-subscribers-1846791425992025). These public references establish the current destinations, not necessarily the exact original 2.2.6 in-app links. Treat them as a secondary feature checklist only; they do not prove that every advertised feature existed in the exact user-supplied 2.2.6 APK, nor do they disclose implementation details.
 
 The public pages do not establish Auto Queue behavior. Do not add an Auto Queue implementation to the standalone app based solely on another engine's APK class names or marketing material.
 
