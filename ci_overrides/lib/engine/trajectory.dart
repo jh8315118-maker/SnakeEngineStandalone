@@ -149,6 +149,15 @@ ShotPrediction predictPracticeShot({
 }) {
   if (cueRadius <= 0) throw ArgumentError.value(cueRadius, 'cueRadius');
   final d = direction.normalized();
+  final minCueX = bounds.left + cueRadius;
+  final maxCueX = bounds.right - cueRadius;
+  final minCueY = bounds.top + cueRadius;
+  final maxCueY = bounds.bottom - cueRadius;
+  if (minCueX >= maxCueX || minCueY >= maxCueY ||
+      cueCenter.x < minCueX || cueCenter.x > maxCueX ||
+      cueCenter.y < minCueY || cueCenter.y > maxCueY) {
+    throw ArgumentError('Cue ball must be inside the playable table bounds');
+  }
   final railDistance = _firstRailDistance(
     origin: cueCenter,
     direction: d,
@@ -160,6 +169,14 @@ ShotPrediction predictPracticeShot({
   var hitDistance = double.infinity;
   for (final ball in objectBalls) {
     if (ball.radius <= 0) throw ArgumentError.value(ball.radius, 'ball.radius');
+    final minBallX = bounds.left + ball.radius;
+    final maxBallX = bounds.right - ball.radius;
+    final minBallY = bounds.top + ball.radius;
+    final maxBallY = bounds.bottom - ball.radius;
+    if (ball.center.x < minBallX || ball.center.x > maxBallX ||
+        ball.center.y < minBallY || ball.center.y > maxBallY) {
+      continue;
+    }
     final relative = ball.center - cueCenter;
     final projection = relative.dot(d);
     if (projection <= 0) continue;
