@@ -220,8 +220,8 @@ class GameAssistAccessibilityService : AccessibilityService() {
                 android.view.MotionEvent.ACTION_UP -> {
                     if (!moved) {
                         when ((event.y / density).toInt()) {
-                            in 44..83 -> toggleFromPanel("enabled")
-                            in 84..125 -> toggleFromPanel("auto_play_enabled")
+                            in 44..83 -> if (foregroundPackage == gamePackage) toggleFromPanel("enabled")
+                            in 84..125 -> if (foregroundPackage == gamePackage) toggleFromPanel("auto_play_enabled")
                             in 126..169 -> toggleFromPanel("auto_queue_enabled")
                         }
                     }
@@ -263,6 +263,7 @@ class GameAssistAccessibilityService : AccessibilityService() {
         val next = !prefs.getBoolean(key, false)
         val edit = prefs.edit().putBoolean(key, next)
         if (key == "auto_play_enabled" && next) edit.putBoolean(KEY_ENABLED, true)
+        if (key == KEY_ENABLED && !next) edit.putBoolean("auto_play_enabled", false)
         edit.apply()
         refreshControlPanel()
         if (key == KEY_ENABLED || key == "auto_play_enabled") {
