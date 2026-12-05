@@ -35,7 +35,7 @@ The original APK contains a compiled Flutter AOT library (`libapp.so`) and a str
 1. Compare the complete supported-game list and original home-screen layout against the original APK at runtime.
 2. Implement and test the original language-selection flow once the full supported language list and translations are verified.
 3. Implement a safe update-check flow only after the original update source/protocol or an explicitly chosen standalone release source is established.
-4. Restore the original share action and verify exact social destinations from source/runtime evidence.
+4. Verify the restored Android share sheet's payload against the original app and recover exact social destinations from source/runtime evidence.
 5. Add official-game version/signature compatibility checks only if the supported versions and rules can be verified.
 6. Validate foreground-game detection and any overlay behavior on physical Android devices. Current Usage Access detection only reports the foreground package; it does not identify a live match.
 7. Continue improving the offline trajectory practice model, while clearly distinguishing it from the original proprietary live engine until its behavior can be measured against controlled reference shots.
