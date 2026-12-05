@@ -1,0 +1,444 @@
+package com.snake.engine.standalone
+
+import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.AccessibilityServiceInfo
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.PixelFormat
+import android.graphics.PointF
+import android.graphics.Rect
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.view.Gravity
+import android.view.View
+import android.view.WindowManager
+import android.view.accessibility.AccessibilityEvent
+import java.util.concurrent.Executors
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.sin
+import kotlin.math.sqrt
+
+/** Local-only 8 Ball Pool screen reader and non-touchable trajectory overlay. */
+class GameAssistAccessibilityService : AccessibilityService() {
+    private val handler = Handler(Looper.getMainLooper())
+    private val worker = Executors.newSingleThreadExecutor()
+    private var overlay: AssistOverlay? = null
+    private var foregroundPackage: String? = null
+    private var capturing = false
+    private val gamePackage = "com.miniclip.eightballpool"
+
+    private val poll = object : Runnable {
+        override fun run() {
+            if (!enabled() || foregroundPackage != gamePackage) {
+                clearOverlay()
+                return
+            }
+            capture()
+        }
+    }
+
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        instance = this
+        serviceInfo = serviceInfo.apply {
+            eventTypes = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or AccessibilityEvent.TYPE_WINDOWS_CHANGED
+            feedbackType = AccessibilityServiceInfo.FEEDBACK_GENERIC
+            notificationTimeout = 200
+            flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+        }
+        ensureOverlay()
+    }
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        foregroundPackage = event?.packageName?.toString()
+            ?: rootInActiveWindow?.packageName?.toString()
+        handler.removeCallbacks(poll)
+        if (enabled() && foregroundPackage == gamePackage) handler.post(poll) else clearOverlay()
+    }
+
+    override fun onInterrupt() {
+        handler.removeCallbacks(poll)
+        clearOverlay()
+    }
+
+    override fun onUnbind(intent: android.content.Intent?): Boolean {
+        handler.removeCallbacks(poll)
+        clearOverlay()
+        instance = null
+        return super.onUnbind(intent)
+    }
+
+    override fun onDestroy() {
+        handler.removeCallbacks(poll)
+        clearOverlay()
+        if (instance === this) instance = null
+        worker.shutdown()
+        super.onDestroy()
+    }
+
+    private fun enabled() = getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_ENABLED, false)
+
+    private fun ensureOverlay() {
+        if (overlay != null) return
+        val wm = getSystemService(WINDOW_SERVICE) as WindowManager
+        val view = AssistOverlay(this)
+        val lp = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT
+        ).apply { gravity = Gravity.TOP or Gravity.START }
+        try {
+            wm.addView(view, lp)
+            overlay = view
+        } catch (_: RuntimeException) {
+            overlay = null
+        }
+    }
+
+    private fun clearOverlay() {
+        overlay?.post { overlay?.show(emptyList(), null) }
+    }
+
+    private fun capture() {
+        if (capturing || !enabled()) {
+            schedule()
+            return
+        }
+        // Window-only capture avoids sampling our own overlay into the next frame.
+        // Android 14+ exposes this API; older versions keep the app-detection service only.
+        if (Build.VERSION.SDK_INT < 34) {
+            clearOverlay()
+            schedule(1800L)
+            return
+        }
+        val root = rootInActiveWindow ?: run { clearOverlay(); schedule(); return }
+        val windowId = root.windowId
+        val bounds = Rect()
+        windows.firstOrNull { it.id == windowId }?.getBoundsInScreen(bounds)
+        capturing = true
+        takeScreenshotOfWindow(windowId, worker, object : AccessibilityService.TakeScreenshotCallback {
+            override fun onSuccess(result: AccessibilityService.ScreenshotResult) {
+                val buffer = result.hardwareBuffer
+                val hardwareBitmap = Bitmap.wrapHardwareBuffer(buffer, result.colorSpace)
+                val bitmap = hardwareBitmap?.copy(Bitmap.Config.ARGB_8888, false)
+                buffer.close()
+                hardwareBitmap?.recycle()
+                if (bitmap == null) {
+                    complete(null)
+                    return
+                }
+                val frame = try {
+                    Vision.analyze(bitmap, bounds.left, bounds.top)
+                } catch (_: RuntimeException) {
+                    null
+                } finally {
+                    bitmap.recycle()
+                }
+                complete(frame)
+            }
+
+            override fun onFailure(errorCode: Int) = complete(null)
+        })
+    }
+
+    private fun complete(frame: Frame?) {
+        handler.post {
+            capturing = false
+            if (enabled() && foregroundPackage == gamePackage) {
+                overlay?.show(frame?.paths ?: emptyList(), frame?.cue)
+                schedule()
+            } else {
+                clearOverlay()
+            }
+        }
+    }
+
+    private fun schedule(delay: Long = 700L) {
+        handler.removeCallbacks(poll)
+        if (enabled() && foregroundPackage == gamePackage) handler.postDelayed(poll, delay)
+    }
+
+    private data class Frame(val paths: List<List<PointF>>, val cue: PointF)
+
+    private class AssistOverlay(context: android.content.Context) : View(context) {
+        private var paths: List<List<PointF>> = emptyList()
+        private var cue: PointF? = null
+        private val primary = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(173, 255, 66)
+            strokeWidth = 3.5f
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
+        }
+        private val secondary = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(76, 220, 255)
+            strokeWidth = 2.8f
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
+        }
+
+        fun show(value: List<List<PointF>>, cuePoint: PointF?) {
+            paths = value
+            cue = cuePoint
+            invalidate()
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            paths.forEachIndexed { index, points ->
+                if (points.size < 2) return@forEachIndexed
+                val path = Path().apply {
+                    moveTo(points.first().x, points.first().y)
+                    points.drop(1).forEach { lineTo(it.x, it.y) }
+                }
+                canvas.drawPath(path, if (index == 0) primary else secondary)
+            }
+            cue?.let { canvas.drawCircle(it.x, it.y, 9f, secondary) }
+        }
+    }
+
+    private data class Blob(
+        val x: Float, val y: Float, val radius: Float,
+        val red: Double, val green: Double, val blue: Double
+    ) {
+        val brightness get() = (red + green + blue) / 3.0
+        val chroma get() = max(red, max(green, blue)) - min(red, min(green, blue))
+    }
+
+    private object Vision {
+        private data class Bounds(val left: Int, val top: Int, val right: Int, val bottom: Int, val area: Int)
+
+        fun analyze(source: Bitmap, offsetX: Int, offsetY: Int): Frame? {
+            val scale = min(1.0, 520.0 / source.width).toFloat()
+            val bmp = if (scale < 0.999f) Bitmap.createScaledBitmap(
+                source, max(1, (source.width * scale).toInt()), max(1, (source.height * scale).toInt()), true
+            ) else source
+            try {
+                val w = bmp.width
+                val h = bmp.height
+                if (w < 240 || h < 150) return null
+                val px = IntArray(w * h)
+                bmp.getPixels(px, 0, w, 0, 0, w, h)
+                val felt = ByteArray(px.size)
+                for (i in px.indices) if (isFelt(px[i])) felt[i] = 1
+                val table = largestFelt(felt, w, h) ?: return null
+                val tw = table.right - table.left + 1
+                val th = table.bottom - table.top + 1
+                val ratio = tw.toFloat() / th
+                if (tw < w * .34f || th < h * .08f || ratio !in 1.25f..2.55f ||
+                    table.area < w * h * .04f) return null
+
+                val marginX = max(3, (tw * .035f).toInt())
+                val marginY = max(3, (th * .035f).toInt())
+                val left = table.left + marginX
+                val right = table.right - marginX
+                val top = table.top + marginY
+                val bottom = table.bottom - marginY
+                val mask = ByteArray(px.size)
+                for (y in top..bottom) for (x in left..right) {
+                    val i = y * w + x
+                    if (felt[i].toInt() == 0 && ballPixel(px[i])) mask[i] = 1
+                }
+                val blobs = findBlobs(mask, px, w, h, left, top, right, bottom, tw)
+                val cue = blobs.filter { it.brightness > 145 && it.chroma < 115 }
+                    .maxByOrNull { it.brightness - it.chroma * .55 } ?: return null
+                val direction = aimDirection(px, w, h, table, cue, blobs) ?: return null
+                val paths = predict(cue, blobs.filter { it !== cue }, direction, table)
+                if (paths.isEmpty()) return null
+                val sx = source.width.toFloat() / w
+                val sy = source.height.toFloat() / h
+                val translated = paths.map { path ->
+                    path.map { PointF(it.x * sx + offsetX, it.y * sy + offsetY) }
+                }
+                return Frame(translated, PointF(cue.x * sx + offsetX, cue.y * sy + offsetY))
+            } finally {
+                if (bmp !== source) bmp.recycle()
+            }
+        }
+
+        private fun isFelt(c: Int): Boolean {
+            val r = Color.red(c); val g = Color.green(c); val b = Color.blue(c)
+            return (g > r * 1.06 && g > b * .86 && g in 38..244) ||
+                (b > r * 1.12 && g > r * 1.08 && b > 38 && g > 45)
+        }
+
+        private fun ballPixel(c: Int): Boolean {
+            val r = Color.red(c); val g = Color.green(c); val b = Color.blue(c)
+            val high = max(r, max(g, b)); val low = min(r, min(g, b))
+            val light = (r + g + b) / 3
+            return light > 82 && (high - low > 24 || light > 188)
+        }
+
+        private fun largestFelt(mask: ByteArray, w: Int, h: Int): Bounds? {
+            val seen = ByteArray(mask.size)
+            val queue = IntArray(mask.size)
+            var best: Bounds? = null
+            for (start in mask.indices) {
+                if (mask[start].toInt() == 0 || seen[start].toInt() != 0) continue
+                var head = 0; var tail = 0
+                queue[tail++] = start; seen[start] = 1
+                var l = w; var r = 0; var t = h; var b = 0; var area = 0
+                while (head < tail) {
+                    val i = queue[head++]
+                    val x = i % w; val y = i / w
+                    l = min(l, x); r = max(r, x); t = min(t, y); b = max(b, y); area++
+                    val neighbours = intArrayOf(
+                        if (x > 0) i - 1 else -1,
+                        if (x + 1 < w) i + 1 else -1,
+                        if (y > 0) i - w else -1,
+                        if (y + 1 < h) i + w else -1
+                    )
+                    for (n in neighbours) if (n >= 0 && mask[n].toInt() != 0 && seen[n].toInt() == 0) {
+                        seen[n] = 1; queue[tail++] = n
+                    }
+                }
+                val aspect = (r - l + 1).toFloat() / (b - t + 1)
+                if (aspect in 1.25f..2.55f && (best == null || area > best.area)) best = Bounds(l, t, r, b, area)
+            }
+            return best
+        }
+
+        private fun findBlobs(
+            mask: ByteArray, pixels: IntArray, w: Int, h: Int,
+            l: Int, t: Int, r: Int, b: Int, tableWidth: Int
+        ): List<Blob> {
+            val seen = ByteArray(mask.size)
+            val queue = IntArray(mask.size)
+            val output = mutableListOf<Blob>()
+            val minSize = tableWidth * .009f
+            val maxSize = tableWidth * .06f
+            for (y0 in t..b) for (x0 in l..r) {
+                val start = y0 * w + x0
+                if (mask[start].toInt() == 0 || seen[start].toInt() != 0) continue
+                var head = 0; var tail = 0
+                queue[tail++] = start; seen[start] = 1
+                var left = w; var right = 0; var top = h; var bottom = 0; var count = 0
+                var red = 0.0; var green = 0.0; var blue = 0.0
+                while (head < tail) {
+                    val i = queue[head++]
+                    val x = i % w; val y = i / w
+                    left = min(left, x); right = max(right, x); top = min(top, y); bottom = max(bottom, y)
+                    red += Color.red(pixels[i]); green += Color.green(pixels[i]); blue += Color.blue(pixels[i]); count++
+                    val neighbours = intArrayOf(
+                        if (x > l) i - 1 else -1,
+                        if (x < r) i + 1 else -1,
+                        if (y > t) i - w else -1,
+                        if (y < b) i + w else -1
+                    )
+                    for (n in neighbours) if (n >= 0 && mask[n].toInt() != 0 && seen[n].toInt() == 0) {
+                        seen[n] = 1; queue[tail++] = n
+                    }
+                }
+                val bw = right - left + 1; val bh = bottom - top + 1
+                val aspect = bw.toFloat() / bh
+                val fill = count.toFloat() / (bw * bh)
+                if (bw.toFloat() in minSize..maxSize && bh.toFloat() in minSize..maxSize &&
+                    aspect in .62f..1.62f && count >= 12 && fill >= .16f) {
+                    output.add(Blob((left + right) / 2f, (top + bottom) / 2f,
+                        max(bw, bh) / 2f, red / count, green / count, blue / count))
+                }
+            }
+            return output
+        }
+
+        private fun aimDirection(
+            px: IntArray, w: Int, h: Int, table: Bounds, cue: Blob, blobs: List<Blob>
+        ): PointF? {
+            val maxDistance = min(table.right - table.left, table.bottom - table.top) * .86f
+            var bestScore = 0
+            var best: PointF? = null
+            for (degree in 0 until 360 step 2) {
+                val radians = degree * PI.toFloat() / 180f
+                val dx = cos(radians); val dy = sin(radians)
+                var score = 0
+                var dist = cue.radius * 2f
+                while (dist < maxDistance) {
+                    val x = (cue.x + dx * dist).toInt(); val y = (cue.y + dy * dist).toInt()
+                    if (x <= table.left + 2 || x >= table.right - 2 || y <= table.top + 2 || y >= table.bottom - 2) break
+                    val onBall = blobs.any { b ->
+                        val bx = x - b.x; val by = y - b.y
+                        bx * bx + by * by < b.radius * b.radius * 2f
+                    }
+                    if (!onBall) {
+                        val c = px[y * w + x]
+                        val high = max(Color.red(c), max(Color.green(c), Color.blue(c)))
+                        val low = min(Color.red(c), min(Color.green(c), Color.blue(c)))
+                        val white = high > 205 && high - low < 105
+                        val cyan = Color.blue(c) > 168 && Color.green(c) > 148 && Color.red(c) < 165
+                        if (white || cyan) score++
+                    }
+                    dist += max(1.5f, cue.radius * .55f)
+                }
+                if (score > bestScore) { bestScore = score; best = PointF(dx, dy) }
+            }
+            return if (bestScore >= 5) best else null
+        }
+
+        private fun predict(cue: Blob, objects: List<Blob>, d: PointF, board: Bounds): List<List<PointF>> {
+            val start = PointF(cue.x, cue.y)
+            val rail = railDistance(start, d, board, cue.radius)
+            if (rail <= 1f) return emptyList()
+            var target: Blob? = null
+            var contactDistance = Float.MAX_VALUE
+            for (ball in objects) {
+                val rx = ball.x - start.x; val ry = ball.y - start.y
+                val projection = rx * d.x + ry * d.y
+                if (projection <= 0) continue
+                val perpendicular2 = rx * rx + ry * ry - projection * projection
+                val combined = cue.radius + ball.radius
+                val discriminant = combined * combined - perpendicular2
+                if (discriminant < 0) continue
+                val distance = projection - sqrt(max(0f, discriminant))
+                if (distance > 2f && distance < contactDistance && distance < rail) {
+                    contactDistance = distance; target = ball
+                }
+            }
+            if (target == null) return listOf(listOf(start, PointF(start.x + d.x * rail, start.y + d.y * rail)))
+            val hit = target!!
+            val contact = PointF(start.x + d.x * contactDistance, start.y + d.y * contactDistance)
+            val nx0 = hit.x - contact.x; val ny0 = hit.y - contact.y
+            val norm = sqrt(nx0 * nx0 + ny0 * ny0).coerceAtLeast(.001f)
+            val nx = nx0 / norm; val ny = ny0 / norm
+            val projection = d.x * nx + d.y * ny
+            val cueX = d.x - nx * projection; val cueY = d.y - ny * projection
+            val objectDirection = PointF(nx, ny)
+            val objectDistance = railDistance(PointF(hit.x, hit.y), objectDirection, board, hit.radius)
+            val paths = mutableListOf<List<PointF>>()
+            paths.add(listOf(start, contact))
+            if (cueX * cueX + cueY * cueY > .025f) {
+                val l = sqrt(cueX * cueX + cueY * cueY)
+                val cueDirection = PointF(cueX / l, cueY / l)
+                val length = railDistance(contact, cueDirection, board, cue.radius)
+                if (length > 2f) paths.add(listOf(contact, PointF(contact.x + cueDirection.x * length, contact.y + cueDirection.y * length)))
+            }
+            paths.add(listOf(PointF(hit.x, hit.y), PointF(hit.x + nx * objectDistance, hit.y + ny * objectDistance)))
+            return paths
+        }
+
+        private fun railDistance(p: PointF, d: PointF, b: Bounds, radius: Float): Float {
+            val minX = b.left + radius; val maxX = b.right - radius
+            val minY = b.top + radius; val maxY = b.bottom - radius
+            val tx = when { d.x > 1e-6f -> (maxX - p.x) / d.x; d.x < -1e-6f -> (minX - p.x) / d.x; else -> Float.MAX_VALUE }
+            val ty = when { d.y > 1e-6f -> (maxY - p.y) / d.y; d.y < -1e-6f -> (minY - p.y) / d.y; else -> Float.MAX_VALUE }
+            return min(tx, ty).coerceAtLeast(0f)
+        }
+    }
+
+    companion object {
+        @Volatile var instance: GameAssistAccessibilityService? = null
+            private set
+        private const val PREFS = "game_assist"
+        private const val KEY_ENABLED = "enabled"
+    }
+}
