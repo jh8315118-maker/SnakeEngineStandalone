@@ -31,6 +31,34 @@ if "title: const Text('Device Activation')" not in source:
         raise SystemExit("Could not find Tools & Support insertion point")
     source = source.replace(needle, insert, 1)
 source = source.replace("'NO ACCOUNT  ·  NO ACTIVATION'", "'ONE-DEVICE ACTIVATION'")
+
+source = source.replace(
+    "import 'activation_screen.dart';\\n",
+    "import 'activation_screen.dart';\\nimport 'practice_trajectory_screen.dart';\\n",
+    1,
+)
+practice_needle = """              const Divider(indent: 16, endIndent: 16),
+              ListTile(
+                leading: const Icon(Icons.person_outline_rounded, color: Color(0xFF7CF000)),"""
+practice_insert = """              const Divider(indent: 16, endIndent: 16),
+              ListTile(
+                leading: const Icon(Icons.alt_route_rounded, color: Color(0xFF7CF000)),
+                title: const Text('Trajectory Practice'),
+                subtitle: const Text('Offline cushion and angle preview'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.push<void>(
+                  context,
+                  MaterialPageRoute<void>(builder: (_) => const PracticeTrajectoryScreen()),
+                ),
+              ),
+              const Divider(indent: 16, endIndent: 16),
+              ListTile(
+                leading: const Icon(Icons.person_outline_rounded, color: Color(0xFF7CF000)),"""
+if "title: const Text('Trajectory Practice')" not in source:
+    if practice_needle not in source:
+        raise SystemExit("Could not find practice screen insertion point")
+    source = source.replace(practice_needle, practice_insert, 1)
+
 path.write_text(source)
 
 main_path = Path("source/SnakeEngineStandalone/lib/main.dart")
