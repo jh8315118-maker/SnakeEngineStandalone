@@ -86,6 +86,10 @@ jobs:
         working-directory: source/SnakeEngineStandalone
         run: python3 scripts/validate_source.py
 
+      - name: Set standalone Android upgrade version
+        working-directory: source/SnakeEngineStandalone
+        run: sed -i 's/^version: 2.2.6+3$/version: 2.2.6+4/' pubspec.yaml
+
       - name: Configure persistent release signing key
         working-directory: source/SnakeEngineStandalone
         env:

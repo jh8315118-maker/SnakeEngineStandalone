@@ -85,6 +85,10 @@ jobs:
         working-directory: source/SnakeEngineStandalone
         run: python3 scripts/validate_source.py
 
+      - name: Set standalone Android upgrade version
+        working-directory: source/SnakeEngineStandalone
+        run: sed -i 's/^version: 2.2.6+3$/version: 2.2.6+4/' pubspec.yaml
+
       - name: Create disposable CI-only signing identity
         working-directory: source/SnakeEngineStandalone
         shell: bash
