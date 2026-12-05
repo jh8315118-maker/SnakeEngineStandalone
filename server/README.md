@@ -12,7 +12,7 @@ This is the server-authoritative service for one-device activation. The admin we
 
 ## Deploy
 1. Create a Cloudflare D1 database named `snake-engine-licenses`.
-2. Run `wrangler d1 execute snake-engine-licenses --remote --file=server/schema.sql`.
+2. Put the D1 database ID into `server/wrangler.toml`, then run from the repository root: `cd server && npx wrangler d1 execute snake-engine-licenses --remote --file=schema.sql`.
 3. Put the returned database ID in `server/wrangler.toml`.
 4. From the `server` directory, set secrets:
    - `npx wrangler secret put ADMIN_TOKEN` (use a long random password; this is the admin bearer token)
