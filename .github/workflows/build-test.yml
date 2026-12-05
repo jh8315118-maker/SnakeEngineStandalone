@@ -60,6 +60,7 @@ jobs:
           install -D ci_overrides/lib/screens/practice_trajectory_screen.dart source/SnakeEngineStandalone/lib/screens/practice_trajectory_screen.dart
           install -D ci_overrides/test/trajectory_test.dart source/SnakeEngineStandalone/test/trajectory_test.dart
           python3 ci_overrides/integrate_activation.py
+          install -D ci_overrides/android/app/src/main/AndroidManifest.xml source/SnakeEngineStandalone/android/app/src/main/AndroidManifest.xml
           install -D ci_overrides/android/app/src/main/res/values/colors.xml source/SnakeEngineStandalone/android/app/src/main/res/values/colors.xml
           install -D ci_overrides/android/app/src/main/res/drawable/launch_background.xml source/SnakeEngineStandalone/android/app/src/main/res/drawable/launch_background.xml
           install -D ci_overrides/android/app/src/main/res/drawable-v21/launch_background.xml source/SnakeEngineStandalone/android/app/src/main/res/drawable-v21/launch_background.xml
