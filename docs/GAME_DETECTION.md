@@ -21,7 +21,7 @@ The trajectory screen remains an offline practice model. It is not connected to 
 - `android.permission.PACKAGE_USAGE_STATS` is a special app-op permission granted by the user in Android Settings.
 - `FOREGROUND_SERVICE` and `FOREGROUND_SERVICE_SPECIAL_USE` support the visible background monitor on recent Android releases.
 - The app starts the monitor only after the user has granted Usage Access from the visible app.
-- Android notification settings and OEM battery policies may affect notification visibility and service lifetime.
+- Android notification settings and OEM battery policies may affect notification visibility and service lifetime. On Android 13 and later, the app requests notification permission when starting the monitor; denying it can hide the notification from the shade even though Android may still show the foreground service in system task management.
 - The app does not request Accessibility access, overlay permission, or game-process access for this feature.
 
 ## Verification still required

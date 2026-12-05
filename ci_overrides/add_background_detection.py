@@ -161,6 +161,11 @@ if '"startDetectionMonitoring"' not in activity:
                         if (!hasUsageAccess()) {
                             result.error("usage_access_required", "Grant Usage Access first.", null)
                         } else {
+                            if (android.os.Build.VERSION.SDK_INT >= 33 &&
+                                checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
+                                    android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                                requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 226)
+                            }
                             val serviceIntent = Intent(this, GameDetectionService::class.java)
                             if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(serviceIntent)
                             else startService(serviceIntent)
@@ -184,6 +189,7 @@ manifest = manifest_path.read_text()
 for permission in (
     '    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />',
     '    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />',
+    '    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />',
 ):
     if permission not in manifest:
         manifest = manifest.replace("    <queries>", permission + "\n    <queries>", 1)

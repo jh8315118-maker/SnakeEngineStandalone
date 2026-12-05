@@ -7,14 +7,14 @@ An independent Android recreation based on the user-provided recovery source and
 - Separate Android package: `com.snake.engine.standalone`
 - Recovered-style home dashboard and supported-game list
 - Installed-game detection, launch handoff, Play Store handoff, installed-only filtering, and local settings
-- Foreground-app detection for the supported game package allowlist through Android Usage Access
+- Background foreground-app detection for the supported game package allowlist through Android Usage Access, using a visible Android foreground service and ongoing notification
 - Offline billiards trajectory practice with aspect-aware table geometry, first object-ball contact, ghost-ball contact point, cushion reflections, and six pocket openings
 - Android system share sheet, recovered help and community links
 - No user-facing key, account, activation, subscription, or licensing system
 
 ## Detection boundary
 
-Foreground-app detection identifies a supported Android package from Usage Access events. It does not establish that a live match, table, or lobby is active. The diagnostic screen only refreshes while it is open; it is not an always-on overlay.
+Background detection identifies when one of the supported Android game packages is foregrounded, even after Snake Engine is left. It requires Usage Access and the Android foreground-service notification. It does not establish that a live match, table, or lobby is active, and it is not an in-game overlay.
 
 ## Trajectory boundary
 

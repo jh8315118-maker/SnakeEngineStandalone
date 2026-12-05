@@ -23,7 +23,9 @@ The GitHub Actions emulator smoke test is not a substitute for this device test.
 - [ ] Open Game Detection and follow the Usage Access settings handoff.
 - [ ] Grant Usage Access to Snake Engine Standalone.
 - [ ] Return to the app and confirm the permission state changes.
-- [ ] Launch each supported game, return to the detection screen, and confirm the correct foreground package is reported.
+- [ ] On Android 13+, allow the notification permission so the monitor status can appear in the notification shade.
+- [ ] Launch each supported game and verify the ongoing notification names the detected foreground package without reopening Snake Engine.
+- [ ] Return to Snake Engine and confirm the correct foreground package is reported.
 - [ ] Confirm the Game Detection screen automatically starts the foreground monitor after Usage Access is granted.
 - [ ] Leave Snake Engine, open each supported game, and verify the ongoing notification changes to the detected game.
 - [ ] Return to Snake Engine and stop the monitor; confirm the notification is removed.

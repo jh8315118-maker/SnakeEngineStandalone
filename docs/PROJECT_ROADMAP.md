@@ -38,7 +38,7 @@ The King MC shader assets establish line/ball rendering concepts; class names in
 
 The public product pages describe 8 Ball Pool aim lines, power indicators, trajectory prediction and Auto Play; Carrom Pool rebound lines, Auto Aim and Safe Mode; and Soccer Stars kick prediction, positioning guides and power control. The current standalone app does not reproduce these as live in-game features. It currently has an offline billiards practice predictor and foreground-package diagnostic only. Public product descriptions are secondary evidence, not proof of every feature in APK 2.2.6. See `docs/ORIGINAL_APK_FEATURE_AUDIT.md`.
 
-No Auto Queue behavior has been verified for Snake Engine 2.2.6. It remains out of scope unless supported by direct evidence from the original app.
+A third-party version 2.2.6 download listing identifies Carrom Pool “Auto Table Join (AutoQueue)” and fixes/improvements to auto-play. A reseller feature page also describes three 8 Ball Pool Auto Play modes and game-search Auto Queue. These are secondary references, not source code or implementation specifications. Auto Play and Carrom AutoQueue are required feature gaps, but they must be reconstructed and verified rather than represented by non-functional controls.
 
 ## Latest verified build
 
