@@ -66,6 +66,37 @@ void main() {
     expect(prediction.objectPath.last.x, greaterThan(.5));
   });
 
+
+  test('stops a path when a ball enters a pocket opening', () {
+    final result = traceRectangularTable(
+      origin: const Vec2(.5, .5),
+      direction: const Vec2(1, 0),
+      ballRadius: .01,
+      maxRebounds: 0,
+      pockets: const [
+        PracticePocket(id: 'right-middle', center: Vec2(.82, .5), radius: .08),
+      ],
+    );
+    expect(result.pocketed, isTrue);
+    expect(result.pocketId, 'right-middle');
+    expect(result.points.last.x, closeTo(.75, 1e-8));
+    expect(result.points.last.x, lessThan(.988));
+  });
+
+  test('does not pocket a ball when the pocket lies behind its direction', () {
+    final result = traceRectangularTable(
+      origin: const Vec2(.5, .5),
+      direction: const Vec2(1, 0),
+      ballRadius: .01,
+      maxRebounds: 0,
+      pockets: const [
+        PracticePocket(id: 'left-middle', center: Vec2(.2, .5), radius: .08),
+      ],
+    );
+    expect(result.pocketed, isFalse);
+    expect(result.points.last.x, closeTo(.988, 1e-8));
+  });
+
   test('does not count an object ball behind the cushion', () {
     final prediction = predictPracticeShot(
       cueCenter: const Vec2(.2, .5),
