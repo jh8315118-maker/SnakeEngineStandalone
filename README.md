@@ -6,10 +6,10 @@ An independent Android recreation based on the user-provided recovery source and
 
 - Separate Android package: `com.snake.engine.standalone`
 - Recovered-style home dashboard and supported-game list
-- Installed-game detection, launch handoff, Play Store handoff, and local settings
+- Installed-game detection, launch handoff, Play Store handoff, installed-only filtering, and local settings
 - Foreground-app detection for the supported game package allowlist through Android Usage Access
 - Offline billiards trajectory practice with object-ball contact, ghost-ball contact point, and idealized rebound prediction
-- Recovered help and community links
+- Android system share sheet, recovered help and community links
 - No user-facing key, account, activation, subscription, or licensing system
 
 ## Detection boundary
