@@ -176,6 +176,63 @@ void main() {
     expect(openedSettings, isTrue);
   });
 
+  testWidgets('live match status and Auto Play and Auto Queue settings are connected', (tester) async {
+    var autoPlay = false;
+    var autoQueue = false;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+      switch (call.method) {
+        case 'hasUsageAccess':
+          return false;
+        case 'isLiveAssistServiceEnabled':
+          return true;
+        case 'isLiveAssistEnabled':
+          return true;
+        case 'isLiveMatchDetected':
+          return true;
+        case 'getLiveMatchStatus':
+          return '8 Ball Pool match detected — best-shot guide';
+        case 'getLiveMatchConfidence':
+          return 0.92;
+        case 'isAutoPlayEnabled':
+          return autoPlay;
+        case 'isAutoQueueEnabled':
+          return autoQueue;
+        case 'getAutoPlayPower':
+          return 48;
+        case 'getAutoPlayStatus':
+          return 'Ready';
+        case 'getAutoQueueStatus':
+          return 'Ready';
+        case 'setAutoPlayEnabled':
+          autoPlay = (call.arguments as Map)['value'] as bool;
+          return true;
+        case 'setAutoQueueEnabled':
+          autoQueue = (call.arguments as Map)['value'] as bool;
+          return true;
+        default:
+          return null;
+      }
+    });
+
+    await tester.pumpWidget(const MaterialApp(home: GameDetectionScreen()));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    expect(find.text('8 Ball Pool match detected — best-shot guide'), findsOneWidget);
+    expect(find.text('Detection confidence: 92%'), findsOneWidget);
+    expect(find.text('Auto Play'), findsOneWidget);
+    expect(find.text('Auto Queue'), findsOneWidget);
+
+    await tester.tap(find.byType(Switch).at(1));
+    await tester.pump();
+    expect(autoPlay, isTrue);
+
+    await tester.tap(find.byType(Switch).at(2));
+    await tester.pump();
+    expect(autoQueue, isTrue);
+  });
+
   testWidgets('Live Assist switch stores the user enabled state', (tester) async {
     var enabled = false;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
