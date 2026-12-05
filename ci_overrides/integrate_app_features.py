@@ -116,6 +116,59 @@ if missing:
         raise SystemExit("Could not find the end of the Profile ListTile")
     home = home[:list_end] + "\n" + "\n".join(missing) + home[list_end:]
 
+# Refresh installed-game status after returning from a game or Android Settings.
+home = home.replace(
+    "class _HomeScreenState extends State<HomeScreen> {",
+    "class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {",
+)
+home = home.replace(
+    "  void initState() {\n    super.initState();\n    _checkInstalledGames();\n  }",
+    """  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _checkInstalledGames();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _checkInstalledGames();
+    }
+  }""",
+)
+settings_navigation = """onTap: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const SettingsScreen()),
+              );
+            },"""
+settings_navigation_updated = """onTap: () async {
+              await Navigator.push<void>(
+                context,
+                MaterialPageRoute<void>(builder: (_) => const SettingsScreen()),
+              );
+              if (mounted) {
+                setState(() {});
+                await _checkInstalledGames();
+              }
+            },"""
+if settings_navigation in home:
+    home = home.replace(settings_navigation, settings_navigation_updated, 1)
+elif settings_navigation_updated not in home:
+    raise SystemExit("Could not safely wire the Settings return refresh")
+
+home = home.replace("Snake Engine Recovery", "Snake Engine")
+home = home.replace(
+    "Independent recovery build — no keys, no subscriptions, no proprietary engine.",
+    "Select a supported game to continue.",
+)
+
 # Make the existing installed-only preference affect the actual game list.
 # The source scaffold already exposes PreferencesService.showInstalledOnly;
 # keep the filtering in the launcher so the setting is not a no-op.
