@@ -33,8 +33,8 @@ if "title: const Text('Device Activation')" not in source:
 source = source.replace("'NO ACCOUNT  ·  NO ACTIVATION'", "'ONE-DEVICE ACTIVATION'")
 
 source = source.replace(
-    "import 'activation_screen.dart';\\n",
-    "import 'activation_screen.dart';\\nimport 'practice_trajectory_screen.dart';\\n",
+    "import 'activation_screen.dart';\n",
+    "import 'activation_screen.dart';\nimport 'practice_trajectory_screen.dart';\n",
     1,
 )
 practice_needle = """              const Divider(indent: 16, endIndent: 16),
