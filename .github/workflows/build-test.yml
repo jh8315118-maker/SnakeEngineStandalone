@@ -55,6 +55,7 @@ jobs:
           install -D ci_overrides/lib/screens/settings_screen.dart source/SnakeEngineStandalone/lib/screens/settings_screen.dart
           install -D ci_overrides/lib/services/license_service.dart source/SnakeEngineStandalone/lib/services/license_service.dart
           install -D ci_overrides/lib/screens/activation_screen.dart source/SnakeEngineStandalone/lib/screens/activation_screen.dart
+          install -D ci_overrides/lib/widgets/license_gate.dart source/SnakeEngineStandalone/lib/widgets/license_gate.dart
           python3 ci_overrides/integrate_activation.py
           install -D ci_overrides/android/app/src/main/res/values/colors.xml source/SnakeEngineStandalone/android/app/src/main/res/values/colors.xml
           install -D ci_overrides/android/app/src/main/res/drawable/launch_background.xml source/SnakeEngineStandalone/android/app/src/main/res/drawable/launch_background.xml
