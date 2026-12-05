@@ -1,6 +1,6 @@
 from pathlib import Path
 
-path = Path("lib/screens/home_screen.dart")
+path = Path("source/SnakeEngineStandalone/lib/screens/home_screen.dart")
 source = path.read_text()
 source = source.replace(
     "import '../services/preferences_service.dart';\n",
