@@ -17,7 +17,7 @@ class _GameDetectionScreenState extends State<GameDetectionScreen> with WidgetsB
   };
   Timer? _poller;
   bool _hasAccess = false, _loading = true, _busy = false;
-  bool _monitoring = false, _monitorActionBusy = false, _autoStartAttempted = false;
+  bool _monitoring = false, _monitorEnabled = true, _monitorActionBusy = false, _autoStartAttempted = false;
   String? _foregroundPackage, _error;
 
   @override
@@ -67,7 +67,8 @@ class _GameDetectionScreenState extends State<GameDetectionScreen> with WidgetsB
       }
 
       // Start the persistent monitor once the user has granted Usage Access.
-      if (!_autoStartAttempted) {
+      final enabled = await _channel.invokeMethod<bool>('isDetectionMonitoringEnabled') ?? true;
+      if (enabled && !_autoStartAttempted) {
         _autoStartAttempted = true;
         await _channel.invokeMethod<bool>('startDetectionMonitoring');
       }
@@ -80,6 +81,7 @@ class _GameDetectionScreenState extends State<GameDetectionScreen> with WidgetsB
           _hasAccess = true;
           _foregroundPackage = values[0] as String?;
           _monitoring = values[1] as bool? ?? false;
+          _monitorEnabled = enabled;
           _loading = false;
           _error = null;
         });
@@ -105,11 +107,11 @@ class _GameDetectionScreenState extends State<GameDetectionScreen> with WidgetsB
     try {
       if (_monitoring) {
         await _channel.invokeMethod<bool>('stopDetectionMonitoring');
-        if (mounted) setState(() => _monitoring = false);
+        if (mounted) setState(() { _monitoring = false; _monitorEnabled = false; });
       } else {
         await _channel.invokeMethod<bool>('startDetectionMonitoring');
         final running = await _channel.invokeMethod<bool>('isDetectionMonitoring') ?? false;
-        if (mounted) setState(() => _monitoring = running);
+        if (mounted) setState(() { _monitoring = running; _monitorEnabled = true; });
       }
       if (mounted) setState(() => _error = null);
     } on PlatformException catch (e) {
@@ -181,7 +183,7 @@ class _GameDetectionScreenState extends State<GameDetectionScreen> with WidgetsB
                   color: _monitoring ? const Color(0xFF9BEA55) : Colors.white54, size: 18),
                 const SizedBox(width: 8),
                 Flexible(child: Text(
-                  _monitoring ? 'Background auto-detection is running' : 'Background auto-detection is stopped',
+                  _monitoring ? 'Background auto-detection is running' : (_monitorEnabled ? 'Background auto-detection is enabled but stopped by Android' : 'Background auto-detection is disabled'),
                   style: const TextStyle(fontSize: 12, color: Colors.white70))),
               ]),
               const SizedBox(height: 12),

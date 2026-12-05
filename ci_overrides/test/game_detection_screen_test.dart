@@ -39,6 +39,7 @@ void main() {
         return true;
       }
       if (call.method == 'isDetectionMonitoring') return started;
+      if (call.method == 'isDetectionMonitoringEnabled') return true;
       return null;
     });
 
@@ -66,6 +67,7 @@ void main() {
         return true;
       }
       if (call.method == 'isDetectionMonitoring') return started;
+      if (call.method == 'isDetectionMonitoringEnabled') return true;
       return null;
     });
 
@@ -80,4 +82,42 @@ void main() {
     expect(find.text('Background auto-detection is stopped'), findsOneWidget);
     expect(find.text('Start background detection'), findsOneWidget);
   });
+  testWidgets('a saved disabled setting does not restart monitoring on screen reopen', (tester) async {
+    var started = false;
+    var enabled = true;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'hasUsageAccess') return true;
+      if (call.method == 'getForegroundPackage') return null;
+      if (call.method == 'isDetectionMonitoringEnabled') return enabled;
+      if (call.method == 'startDetectionMonitoring') {
+        enabled = true;
+        started = true;
+        return true;
+      }
+      if (call.method == 'stopDetectionMonitoring') {
+        enabled = false;
+        started = false;
+        return true;
+      }
+      if (call.method == 'isDetectionMonitoring') return started;
+      return null;
+    });
+
+    await tester.pumpWidget(const MaterialApp(home: GameDetectionScreen()));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tap(find.text('Stop background detection'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(enabled, isFalse);
+
+    await tester.pumpWidget(const MaterialApp(home: SizedBox.shrink()));
+    await tester.pumpWidget(const MaterialApp(home: GameDetectionScreen()));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(started, isFalse);
+    expect(find.text('Background auto-detection is disabled'), findsOneWidget);
+  });
+
 }

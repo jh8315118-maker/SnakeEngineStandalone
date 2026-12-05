@@ -145,6 +145,7 @@ class GameDetectionService : Service() {
     companion object {
         private const val PREFS = "game_detection"
         private const val KEY_RUNNING = "monitoring"
+        private const val KEY_ENABLED = "monitoring_enabled"
         private const val CHANNEL_ID = "snake_game_detection"
         private const val NOTIFICATION_ID = 226
     }
@@ -166,6 +167,8 @@ if '"startDetectionMonitoring"' not in activity:
                                     android.content.pm.PackageManager.PERMISSION_GRANTED) {
                                 requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 226)
                             }
+                            getSharedPreferences("game_detection", Context.MODE_PRIVATE)
+                                .edit().putBoolean("monitoring_enabled", true).apply()
                             val serviceIntent = Intent(this, GameDetectionService::class.java)
                             if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(serviceIntent)
                             else startService(serviceIntent)
@@ -173,9 +176,15 @@ if '"startDetectionMonitoring"' not in activity:
                         }
                     }
                     "stopDetectionMonitoring" -> {
+                        getSharedPreferences("game_detection", Context.MODE_PRIVATE)
+                            .edit().putBoolean("monitoring_enabled", false).apply()
                         stopService(Intent(this, GameDetectionService::class.java))
                         result.success(true)
                     }
+                    "isDetectionMonitoringEnabled" -> result.success(
+                        getSharedPreferences("game_detection", Context.MODE_PRIVATE)
+                            .getBoolean("monitoring_enabled", true)
+                    )
                     "isDetectionMonitoring" -> result.success(
                         getSharedPreferences("game_detection", Context.MODE_PRIVATE)
                             .getBoolean("monitoring", false)
