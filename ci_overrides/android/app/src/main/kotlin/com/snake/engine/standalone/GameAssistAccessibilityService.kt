@@ -41,14 +41,14 @@ class GameAssistAccessibilityService : AccessibilityService() {
     private val worker = Executors.newSingleThreadExecutor()
     private val textRecognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
     private var overlay: AssistOverlay? = null
-    private var foregroundPackage: String? = null
+    @Volatile private var foregroundPackage: String? = null
     private var capturing = false
     private var autoShotArmed = true
     private var lastAutoShotAt = 0L
     private var lastAimAdjustAt = 0L
     private var aimAdjustAttempts = 0
-    private var lastQueueActionAt = 0L
-    private var lastQueueSignature: String? = null
+    @Volatile private var lastQueueActionAt = 0L
+    @Volatile private var lastQueueSignature: String? = null
     private val gamePackage = "com.miniclip.eightballpool"
     private val carromPackage = "com.miniclip.carrom"
 
