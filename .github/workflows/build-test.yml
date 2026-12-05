@@ -87,7 +87,7 @@ jobs:
 
       - name: Set standalone Android upgrade version
         working-directory: source/SnakeEngineStandalone
-        run: python3 -c "from pathlib import Path; p=Path(\u0027pubspec.yaml\u0027); s=p.read_text(); p.write_text(s.replace(\u00272.2.6+3\u0027, \u00272.2.6+4\u0027, 1))"
+        run: python3 -c "from pathlib import Path; p=Path('pubspec.yaml'); s=p.read_text(); p.write_text(s.replace('2.2.6+3', '2.2.6+4', 1))"
 
       - name: Create disposable CI-only signing identity
         working-directory: source/SnakeEngineStandalone
