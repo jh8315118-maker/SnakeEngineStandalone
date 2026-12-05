@@ -37,6 +37,8 @@ class GameAssistAccessibilityService : AccessibilityService() {
     private var capturing = false
     private var autoShotArmed = true
     private var lastAutoShotAt = 0L
+    private var lastAimAdjustAt = 0L
+    private var aimAdjustAttempts = 0
     private var lastQueueActionAt = 0L
     private var lastQueueSignature: String? = null
     private val gamePackage = "com.miniclip.eightballpool"
@@ -215,37 +217,105 @@ class GameAssistAccessibilityService : AccessibilityService() {
     }
 
     private fun triggerAutoPlay(frame: Frame?) {
-        if (frame == null || !frame.matchDetected || !frame.hasAimGuide) {
+        if (frame == null || !frame.matchDetected) {
             autoShotArmed = true
+            aimAdjustAttempts = 0
+            recordAutomationStatus("auto_play_status", "Waiting for a confirmed live match")
             return
         }
-        if (!autoPlayEnabled() || !autoShotArmed) return
+        if (!autoPlayEnabled()) {
+            recordAutomationStatus("auto_play_status", "Disabled")
+            return
+        }
+        val current = frame.currentAim
+        val desired = frame.recommendedAim
+        val cue = frame.cue
+        if (!frame.hasAimGuide || current == null || desired == null || cue == null) {
+            autoShotArmed = true
+            aimAdjustAttempts = 0
+            recordAutomationStatus("auto_play_status", "Waiting for your turn and a readable aiming line")
+            return
+        }
+
+        val dot = (current.x * desired.x + current.y * desired.y).coerceIn(-1f, 1f)
+        val cross = current.x * desired.y - current.y * desired.x
+        val errorRadians = kotlin.math.atan2(cross, dot)
+        val errorDegrees = Math.toDegrees(errorRadians.toDouble()).toFloat()
         val now = System.currentTimeMillis()
+
+        // Miniclip's mobile controls allow aiming by dragging the cue.
+        // Drag a point on the visible cue stick to the best-shot direction,
+        // then wait for the next screenshot to verify that the line actually moved.
+        if (kotlin.math.abs(errorDegrees) > 4.5f) {
+            if (aimAdjustAttempts >= 4) {
+                recordAutomationStatus("auto_play_status", "Auto aim could not align; adjust the cue manually")
+                return
+            }
+            if (now - lastAimAdjustAt < 1300L) return
+            val length = frame.cueStickLength.coerceAtLeast(frame.cueRadius * 7f)
+            val start = PointF(cue.x - current.x * length, cue.y - current.y * length)
+            val target = PointF(cue.x - desired.x * length, cue.y - desired.y * length)
+            val path = Path().apply {
+                moveTo(start.x, start.y)
+                cubicTo(
+                    cue.x - current.x * length * .55f,
+                    cue.y - current.y * length * .55f,
+                    cue.x - desired.x * length * .55f,
+                    cue.y - desired.y * length * .55f,
+                    target.x, target.y
+                )
+            }
+            val gesture = GestureDescription.Builder()
+                .addStroke(GestureDescription.StrokeDescription(path, 0L, 420L))
+                .build()
+            val accepted = dispatchGesture(gesture, object : GestureResultCallback() {
+                override fun onCompleted(gestureDescription: GestureDescription?) {
+                    recordAutomationStatus("auto_play_status", "Aim adjustment sent · verifying new line")
+                }
+                override fun onCancelled(gestureDescription: GestureDescription?) {
+                    recordAutomationStatus("auto_play_status", "Aim adjustment cancelled by Android or game")
+                }
+            }, handler)
+            if (accepted) {
+                aimAdjustAttempts++
+                lastAimAdjustAt = now
+                autoShotArmed = true
+                recordAutomationStatus("auto_play_status", "Auto-aiming toward the clearest legal-looking pocket path")
+            } else {
+                recordAutomationStatus("auto_play_status", "Android rejected the aim gesture")
+            }
+            return
+        }
+
+        aimAdjustAttempts = 0
+        if (!autoShotArmed) return
         if (now - lastAutoShotAt < 4500L) return
         val start = frame.powerBarStart ?: return
         val end = frame.powerBarEnd ?: return
         val power = getSharedPreferences(PREFS, MODE_PRIVATE)
-            .getInt("auto_play_power", 48).coerceIn(15, 85) / 100f
+            .getInt("auto_play_power", frame.suggestedPower).coerceIn(15, 85) / 100f
         val target = PointF(start.x, start.y + (end.y - start.y) * power)
         val path = Path().apply {
             moveTo(start.x, start.y)
             lineTo(target.x, target.y)
         }
-        val stroke = GestureDescription.StrokeDescription(path, 0L, 360L)
-        val gesture = GestureDescription.Builder().addStroke(stroke).build()
+        val gesture = GestureDescription.Builder()
+            .addStroke(GestureDescription.StrokeDescription(path, 0L, 360L))
+            .build()
         lastAutoShotAt = now
         autoShotArmed = false
-        val sent = dispatchGesture(gesture, object : GestureResultCallback() {
+        val accepted = dispatchGesture(gesture, object : GestureResultCallback() {
             override fun onCompleted(gestureDescription: GestureDescription?) {
-                recordAutomationStatus("auto_play_status", "Shot gesture completed")
+                recordAutomationStatus("auto_play_status", "Shot released · waiting for next turn")
             }
             override fun onCancelled(gestureDescription: GestureDescription?) {
-                recordAutomationStatus("auto_play_status", "Shot gesture was cancelled")
+                recordAutomationStatus("auto_play_status", "Shot release was cancelled")
+                autoShotArmed = true
             }
         }, handler)
         recordAutomationStatus(
             "auto_play_status",
-            if (sent) "Auto Play fired the current aim line" else "Android rejected the shot gesture"
+            if (accepted) "Shot release sent" else "Android rejected the shot gesture"
         )
     }
 
@@ -319,7 +389,12 @@ class GameAssistAccessibilityService : AccessibilityService() {
         val ballCount: Int,
         val hasAimGuide: Boolean,
         val powerBarStart: PointF?,
-        val powerBarEnd: PointF?
+        val powerBarEnd: PointF?,
+        val currentAim: PointF?,
+        val recommendedAim: PointF?,
+        val cueRadius: Float,
+        val cueStickLength: Float,
+        val suggestedPower: Int
     )
 
     private class AssistOverlay(context: android.content.Context) : View(context) {
@@ -439,15 +514,27 @@ class GameAssistAccessibilityService : AccessibilityService() {
                 ).coerceIn(0f, 1f)
 
                 val direction = if (cue != null) aimDirection(px, w, h, table, cue, blobs) else null
-                val paths = if (cue != null && objects.isNotEmpty()) {
-                    if (direction != null) predict(cue, objects, direction, table)
-                    else bestShot(cue, objects, table)
+                val recommendedShot = if (cue != null && objects.isNotEmpty()) bestShot(cue, objects, table) else emptyList()
+                val recommendedDirection = recommendedShot.firstOrNull()?.takeIf { it.size >= 2 }?.let { points ->
+                    val dx = points[1].x - points[0].x
+                    val dy = points[1].y - points[0].y
+                    val length = sqrt(dx * dx + dy * dy)
+                    if (length > 0.5f) PointF(dx / length, dy / length) else null
+                }
+                val livePaths = if (cue != null && objects.isNotEmpty() && direction != null) {
+                    predict(cue, objects, direction, table)
                 } else emptyList()
+                val paths = when {
+                    livePaths.isNotEmpty() && recommendedShot.isNotEmpty() -> livePaths + recommendedShot
+                    livePaths.isNotEmpty() -> livePaths
+                    else -> recommendedShot
+                }
 
                 val status = when {
                     !matchDetected -> "Pool table not confirmed"
+                    direction != null && recommendedDirection != null -> "8 Ball Pool match detected · live aim and best-shot guide"
                     direction != null -> "8 Ball Pool match detected · live aim line found"
-                    paths.isNotEmpty() -> "8 Ball Pool match detected · best-shot guide"
+                    recommendedShot.isNotEmpty() -> "8 Ball Pool match detected · best-shot guide"
                     else -> "8 Ball Pool match detected · waiting for a clear shot"
                 }
                 val sx = source.width.toFloat() / w
@@ -456,9 +543,21 @@ class GameAssistAccessibilityService : AccessibilityService() {
                     path.map { PointF(it.x * sx + offsetX, it.y * sy + offsetY) }
                 }
                 val translatedCue = cue?.let { PointF(it.x * sx + offsetX, it.y * sy + offsetY) }
+                val currentDirection = direction?.let { PointF(it.x, it.y) }
+                val recommended = recommendedDirection?.let { PointF(it.x, it.y) }
                 val powerX = max(8f, table.left * .22f) * sx + offsetX
                 val powerStartY = (table.top + th * .12f) * sy + offsetY
                 val powerEndY = (table.bottom - th * .12f) * sy + offsetY
+                val shotDistance = if (recommendedShot.size >= 2) {
+                    fun distance(a: PointF, b: PointF): Float {
+                        val dx = b.x - a.x
+                        val dy = b.y - a.y
+                        return sqrt(dx * dx + dy * dy)
+                    }
+                    distance(recommendedShot[0].first(), recommendedShot[0].last()) +
+                        distance(recommendedShot[1].first(), recommendedShot[1].last())
+                } else tw * .42f
+                val suggestedPower = (28f + (shotDistance / tw.coerceAtLeast(1) * 35f)).toInt().coerceIn(28, 68)
                 return Frame(
                     translated,
                     translatedCue,
@@ -468,7 +567,12 @@ class GameAssistAccessibilityService : AccessibilityService() {
                     blobs.size,
                     direction != null,
                     PointF(powerX, powerStartY),
-                    PointF(powerX, powerEndY)
+                    PointF(powerX, powerEndY),
+                    currentDirection,
+                    recommended,
+                    (cue?.radius ?: tw * .018f) * sx,
+                    max((cue?.radius ?: tw * .018f) * 7f, tw * .14f) * sx,
+                    suggestedPower
                 )
             } finally {
                 if (bmp !== source) bmp.recycle()
