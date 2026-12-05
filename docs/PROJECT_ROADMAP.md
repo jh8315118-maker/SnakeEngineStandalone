@@ -26,7 +26,7 @@ The King MC shader assets establish line/ball rendering concepts; class names in
 
 - Added `docs/ORIGINAL_APK_FEATURE_AUDIT.md` to distinguish original APK evidence from assumptions. The audit records the observed language selector (English/Filipino), update-check prompts, share action, social SVG assets, game/version compatibility messages, and the user-requested removals.
 - Fixed the installed-only game-list setting, refreshed installed-game status when returning from games/settings, and restored the Android share sheet. Added aspect-aware offline billiards geometry, pocket-entry detection, and regression tests for pocket precedence and tangent contacts. The original share payload remains unknown.
-- Still missing from the source-backed UI inventory: a working language selector, update-check flow, verified original social destinations, and official game version/signature compatibility checks. These must be implemented only after their supported languages, update source, destinations, and version rules are established.
+- Still missing from the source-backed UI inventory: a working language selector, update-check flow, the original Discord invite, and official game version/signature compatibility checks. The Help screen now uses publicly confirmed Snake Engine Telegram, WhatsApp, and Facebook destinations; it no longer sends users to the generic Discord or Facebook homepages. These remaining items require verified language coverage, update source, Discord invite, and game-version rules.
 - Exact original live-match detection and native trajectory behavior remain unverified; foreground package detection is not equivalent to match detection.
 
 ## Additional feature gaps from public product descriptions
