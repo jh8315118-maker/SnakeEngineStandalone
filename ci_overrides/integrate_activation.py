@@ -188,7 +188,12 @@ if channel_name not in activity:
         raise SystemExit("Could not match Kotlin braces in MainActivity.kt")
 
     class_open = activity.find("{", class_match.start(), class_match.end())
-    class_close = matching_brace(activity, class_open)
+    # MainActivity ends at the final class brace. Its existing device-info
+    # string contains Kotlin \${...} interpolation, so use the final brace
+    # instead of counting braces through Kotlin string templates.
+    class_close = activity.rfind("}")
+    if class_close <= class_open:
+        raise SystemExit("Could not locate the closing brace of MainActivity")
 
     channel_setup = '''
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.snake.engine.standalone/game_detection")
@@ -238,7 +243,9 @@ if channel_name not in activity:
         activity,
     )
     class_open = activity.find("{", class_match.start(), class_match.end())
-    class_close = matching_brace(activity, class_open)
+    class_close = activity.rfind("}")
+    if class_close <= class_open:
+        raise SystemExit("Could not locate the closing brace of MainActivity")
 
     helpers = '''
     private fun hasUsageAccess(): Boolean {
