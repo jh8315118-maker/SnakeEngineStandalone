@@ -61,6 +61,16 @@ class LiveVisionSmokeTest {
     }
 
     @Test
+    fun feltClassifierKeepsSaturatedObjectBallsOutOfTheTableMask() {
+        assertTrue(isFeltTablePixel(Color.rgb(22, 108, 61)))
+        assertTrue(isFeltTablePixel(Color.rgb(40, 80, 180)))
+        assertFalse(isFeltTablePixel(Color.rgb(40, 100, 220)))
+        assertFalse(isFeltTablePixel(Color.rgb(40, 180, 50)))
+        assertFalse(isFeltTablePixel(Color.rgb(220, 42, 48)))
+        assertFalse(isFeltTablePixel(Color.WHITE))
+    }
+
+    @Test
     fun syntheticPoolTableProducesMatchAndTrajectoryPaths() {
         val bitmap = Bitmap.createBitmap(520, 312, Bitmap.Config.ARGB_8888)
         try {
