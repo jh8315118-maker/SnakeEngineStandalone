@@ -20,6 +20,10 @@ Foreground-app detection identifies a supported Android package from Usage Acces
 
 The practice model is clean-room geometry for an offline practice screen. It includes first object-ball collision, ghost-ball contact, ideal equal-mass collision paths, and rectangular cushion reflections. It does not currently model pockets, spin, throw, cloth friction, or game-specific table rules. It does not read or control another app.
 
+## Physical-device release checks
+
+Use the [Android device validation checklist](docs/DEVICE_TEST_CHECKLIST.md) after the emulator checks pass. Usage Access, foreground-game behavior, and OEM lifecycle behavior still need validation on a real phone.
+
 ## Original APK feature audit
 
 See [the evidence-based feature audit](docs/ORIGINAL_APK_FEATURE_AUDIT.md) for the original APK's observed UI labels/assets, features intentionally removed at your request, and remaining items that still need verified implementation.
