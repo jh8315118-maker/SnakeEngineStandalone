@@ -16,6 +16,13 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class LiveVisionSmokeTest {
     @Test
+    fun floatingPanelDistinguishesTapsFromIntentionalDragsUsingPixelTouchSlop() {
+        assertFalse(exceedsPanelTouchSlop(dxPx = 5f, dyPx = 7f, touchSlopPx = 12f))
+        assertTrue(exceedsPanelTouchSlop(dxPx = 14f, dyPx = 2f, touchSlopPx = 12f))
+        assertTrue(exceedsPanelTouchSlop(dxPx = 1f, dyPx = -15f, touchSlopPx = 12f))
+    }
+
+    @Test
     fun autoPlayWaitsForMovementAndStableBallPositionsBeforeNextShot() {
         val gate = BallSettleGate(requiredStableFrames = 3, minimumShotAgeMs = 2200L)
         gate.markShot(fingerprint = 100L, nowMs = 0L)
