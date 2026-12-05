@@ -312,7 +312,7 @@ if channel_name not in activity:
                     "shareApp" -> {
                         val shareIntent = Intent(Intent.ACTION_SEND).apply {
                             type = "text/plain"
-                            putExtra(Intent.EXTRA_TEXT, "Snake Engine 2.2.6 — independent standalone edition")
+                            putExtra(Intent.EXTRA_TEXT, "Snake Engine 2.2.7 — independent standalone edition")
                         }
                         startActivity(Intent.createChooser(shareIntent, "Share Snake Engine"))
                         result.success(true)
