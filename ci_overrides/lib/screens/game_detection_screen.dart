@@ -18,6 +18,7 @@ class _GameDetectionScreenState extends State<GameDetectionScreen> with WidgetsB
   Timer? _poller;
   bool _hasAccess = false, _loading = true, _busy = false;
   bool _monitoring = false, _monitorEnabled = true, _monitorActionBusy = false;
+  bool _assistServiceEnabled = false, _assistEnabled = false, _assistBusy = false;
   String? _foregroundPackage, _error;
 
   @override
@@ -25,6 +26,7 @@ class _GameDetectionScreenState extends State<GameDetectionScreen> with WidgetsB
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _refresh();
+    _refreshAssistStatus();
     _startPolling();
   }
 
@@ -39,6 +41,7 @@ class _GameDetectionScreenState extends State<GameDetectionScreen> with WidgetsB
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _refresh();
+      _refreshAssistStatus();
       _startPolling();
     } else if (state == AppLifecycleState.paused || state == AppLifecycleState.detached) {
       _poller?.cancel();
@@ -129,6 +132,55 @@ class _GameDetectionScreenState extends State<GameDetectionScreen> with WidgetsB
     }
   }
 
+
+  Future<void> _refreshAssistStatus() async {
+    try {
+      final results = await Future.wait<Object?>([
+        _channel.invokeMethod<bool>('isLiveAssistServiceEnabled'),
+        _channel.invokeMethod<bool>('isLiveAssistEnabled'),
+      ]);
+      if (mounted) {
+        setState(() {
+          _assistServiceEnabled = results[0] as bool? ?? false;
+          _assistEnabled = results[1] as bool? ?? false;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() {
+        _assistServiceEnabled = false;
+        _assistEnabled = false;
+      });
+    }
+  }
+
+  Future<void> _openAssistAccessibilitySettings() async {
+    try {
+      await _channel.invokeMethod<bool>('openLiveAssistSettings');
+    } on PlatformException catch (e) {
+      if (mounted) setState(() => _error = e.message ?? 'Could not open Accessibility settings.');
+    }
+  }
+
+  Future<void> _setAssistEnabled(bool value) async {
+    if (!_assistServiceEnabled) {
+      await _openAssistAccessibilitySettings();
+      return;
+    }
+    if (_assistBusy) return;
+    setState(() => _assistBusy = true);
+    try {
+      await _channel.invokeMethod<bool>('setLiveAssistEnabled', {'value': value});
+      if (mounted) setState(() {
+        _assistEnabled = value;
+        _error = null;
+      });
+    } on PlatformException catch (e) {
+      if (mounted) setState(() => _error = e.message ?? 'Could not change Live Assist state.');
+    } finally {
+      if (mounted) setState(() => _assistBusy = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final name = _foregroundPackage == null ? null : _games[_foregroundPackage!];
@@ -200,6 +252,42 @@ class _GameDetectionScreenState extends State<GameDetectionScreen> with WidgetsB
               Text(_error!, style: const TextStyle(color: Color(0xFFFF9B9B))),
             ],
           ]))),
+
+          const SizedBox(height: 14),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('LIVE TRAJECTORY ASSIST',
+                    style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 0.7)),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'Experimental 8 Ball Pool screen analysis. When enabled, Snake Engine reads the visible game window locally and draws estimated cue and object-ball paths. It does not send taps or control the game.',
+                    style: TextStyle(color: Colors.white70, fontSize: 12, height: 1.4)),
+                  const SizedBox(height: 8),
+                  if (!_assistServiceEnabled) ...[
+                    const Text(
+                      'Android requires you to enable Snake Engine Live Assist in Accessibility settings. Screen analysis only runs while 8 Ball Pool is the foreground app and the feature is switched on.',
+                      style: TextStyle(color: Colors.white60, fontSize: 12, height: 1.4)),
+                    const SizedBox(height: 10),
+                    OutlinedButton(
+                      onPressed: _openAssistAccessibilitySettings,
+                      child: const Text('Open Accessibility settings')),
+                  ] else
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      value: _assistEnabled,
+                      onChanged: _assistBusy ? null : _setAssistEnabled,
+                      title: const Text('Live trajectory lines'),
+                      subtitle: Text(_assistBusy ? 'Updating…' :
+                        (_assistEnabled ? 'Enabled — 8 Ball Pool only' : 'Disabled')),
+                    ),
+                ],
+              ),
+            ),
+          ),
           const SizedBox(height: 12),
           const Text(
             'This detects the foreground game app package. It does not identify whether you are inside a live match, '

@@ -150,4 +150,51 @@ void main() {
     expect(find.text('Background auto-detection is running'), findsOneWidget);
   });
 
+  testWidgets('Live Assist opens Android Accessibility settings when service is not enabled', (tester) async {
+    var openedSettings = false;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'hasUsageAccess') return false;
+      if (call.method == 'isLiveAssistServiceEnabled') return false;
+      if (call.method == 'isLiveAssistEnabled') return false;
+      if (call.method == 'openLiveAssistSettings') {
+        openedSettings = true;
+        return true;
+      }
+      return null;
+    });
+
+    await tester.pumpWidget(const MaterialApp(home: GameDetectionScreen()));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(find.text('LIVE TRAJECTORY ASSIST'), findsOneWidget);
+    await tester.tap(find.text('Open Accessibility settings'));
+    await tester.pump();
+    expect(openedSettings, isTrue);
+  });
+
+  testWidgets('Live Assist switch stores the user enabled state', (tester) async {
+    var enabled = false;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'hasUsageAccess') return false;
+      if (call.method == 'isLiveAssistServiceEnabled') return true;
+      if (call.method == 'isLiveAssistEnabled') return enabled;
+      if (call.method == 'setLiveAssistEnabled') {
+        enabled = (call.arguments as Map)['value'] as bool;
+        return true;
+      }
+      return null;
+    });
+
+    await tester.pumpWidget(const MaterialApp(home: GameDetectionScreen()));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(find.text('Live trajectory lines'), findsOneWidget);
+    await tester.tap(find.byType(Switch));
+    await tester.pump();
+    expect(enabled, isTrue);
+    expect(find.text('Enabled — 8 Ball Pool only'), findsOneWidget);
+  });
+
 }
