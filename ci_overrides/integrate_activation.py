@@ -1,0 +1,34 @@
+from pathlib import Path
+
+path = Path("lib/screens/home_screen.dart")
+source = path.read_text()
+source = source.replace(
+    "import '../services/preferences_service.dart';\n",
+    "import '../services/preferences_service.dart';\nimport 'activation_screen.dart';\n",
+    1,
+)
+needle = """              ListTile(
+                leading: const Icon(Icons.person_outline_rounded, color: Color(0xFF7CF000)),
+                title: const Text('Profile'),"""
+insert = """              ListTile(
+                leading: const Icon(Icons.phonelink_lock_rounded, color: Color(0xFF7CF000)),
+                title: const Text('Device Activation'),
+                subtitle: const Text('Activate and manage this one-device license'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.push<void>(
+                  context,
+                  MaterialPageRoute<void>(builder: (_) => const ActivationScreen()),
+                ),
+              ),
+              const Divider(indent: 16, endIndent: 16),
+              ListTile(
+                leading: const Icon(Icons.person_outline_rounded, color: Color(0xFF7CF000)),
+                title: const Text('Profile'),"""
+if "import 'activation_screen.dart';" not in source:
+    raise SystemExit("Could not add activation screen import")
+if "title: const Text('Device Activation')" not in source:
+    if needle not in source:
+        raise SystemExit("Could not find Tools & Support insertion point")
+    source = source.replace(needle, insert, 1)
+source = source.replace("'NO ACCOUNT  ·  NO ACTIVATION'", "'ONE-DEVICE ACTIVATION'")
+path.write_text(source)
