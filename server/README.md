@@ -11,9 +11,8 @@ This is the server-authoritative service for one-device activation. The admin we
 - Keep all three secrets in Worker secrets, never in source control or the Android app.
 
 ## Deploy
-1. Create a Cloudflare D1 database named `snake-engine-licenses`.
-2. Put the D1 database ID into `server/wrangler.toml`, then run from the repository root: `cd server && npx wrangler d1 execute snake-engine-licenses --remote --file=schema.sql`.
-3. Put the returned database ID in `server/wrangler.toml`.
+1. From the `server` directory, run `npx wrangler d1 create snake-engine-licenses`. Copy the returned `database_id` into `database_id` in `server/wrangler.toml`.
+2. Still in the `server` directory, create the tables with `npx wrangler d1 execute snake-engine-licenses --remote --file=schema.sql`.
 4. From the `server` directory, set secrets:
    - `npx wrangler secret put ADMIN_TOKEN` (use a long random password; this is the admin bearer token)
    - `npx wrangler secret put KEY_PEPPER` (random secret, at least 32 bytes)
