@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "check": "npm run test && tsc --noEmit",
-    "test": "tsx --test test/*.test.ts"
+    "test": "tsx --test test/*.test.ts",
+    "build:admin": "mkdir -p public && cp ../web/admin/index.html public/index.html"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "*",
