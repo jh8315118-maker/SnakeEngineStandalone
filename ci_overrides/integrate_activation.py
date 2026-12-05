@@ -17,11 +17,9 @@ for item in imports:
     if item not in home:
         home = home.replace(anchor, anchor + "\n" + item, 1)
 
-profile_tile = """              ListTile(
-                leading: const Icon(Icons.person_outline_rounded, color: Color(0xFF7CF000)),
-                title: const Text('Profile'),"""
 tiles = [
-    ("""              ListTile(
+    ("""              const Divider(indent: 16, endIndent: 16),
+              ListTile(
                 leading: const Icon(Icons.phonelink_lock_rounded, color: Color(0xFF7CF000)),
                 title: const Text('Device Activation'),
                 subtitle: const Text('Activate and manage this one-device license'),
@@ -30,10 +28,9 @@ tiles = [
                   context,
                   MaterialPageRoute<void>(builder: (_) => const ActivationScreen()),
                 ),
-              ),
-              const Divider(indent: 16, endIndent: 16),
-""", "title: const Text('Device Activation')"),
-    ("""              ListTile(
+              ),""", "title: const Text('Device Activation')"),
+    ("""              const Divider(indent: 16, endIndent: 16),
+              ListTile(
                 leading: const Icon(Icons.alt_route_rounded, color: Color(0xFF7CF000)),
                 title: const Text('Trajectory Practice'),
                 subtitle: const Text('Offline cushion and angle preview'),
@@ -42,10 +39,9 @@ tiles = [
                   context,
                   MaterialPageRoute<void>(builder: (_) => const PracticeTrajectoryScreen()),
                 ),
-              ),
-              const Divider(indent: 16, endIndent: 16),
-""", "title: const Text('Trajectory Practice')"),
-    ("""              ListTile(
+              ),""", "title: const Text('Trajectory Practice')"),
+    ("""              const Divider(indent: 16, endIndent: 16),
+              ListTile(
                 leading: const Icon(Icons.gamepad_rounded, color: Color(0xFF7CF000)),
                 title: const Text('Game Detection'),
                 subtitle: const Text('Detect when a supported game is foreground'),
@@ -54,15 +50,42 @@ tiles = [
                   context,
                   MaterialPageRoute<void>(builder: (_) => const GameDetectionScreen()),
                 ),
-              ),
-              const Divider(indent: 16, endIndent: 16),
-""", "title: const Text('Game Detection')"),
+              ),""", "title: const Text('Game Detection')"),
 ]
-for tile, marker in tiles:
-    if marker not in home:
-        if profile_tile not in home:
-            raise SystemExit(f"Could not find Tools & Support insertion point for {marker}")
-        home = home.replace(profile_tile, tile + profile_tile, 1)
+missing_tiles = [tile for tile, marker in tiles if marker not in home]
+if missing_tiles:
+    profile_title = home.find("title: const Text('Profile')")
+    if profile_title < 0:
+        raise SystemExit("Could not find the existing Profile tile")
+    list_start = home.rfind("ListTile(", 0, profile_title)
+    if list_start < 0:
+        raise SystemExit("Could not find the Profile ListTile start")
+    depth = 0
+    quote = None
+    escaped = False
+    list_end = None
+    for index in range(list_start, len(home)):
+        char = home[index]
+        if quote is not None:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == quote:
+                quote = None
+            continue
+        if char in ("'", '"'):
+            quote = char
+        elif char == "(":
+            depth += 1
+        elif char == ")":
+            depth -= 1
+            if depth == 0:
+                list_end = index + 1
+                break
+    if list_end is None:
+        raise SystemExit("Could not find the end of the Profile ListTile")
+    home = home[:list_end] + "\n" + "\n".join(missing_tiles) + home[list_end:]
 
 home = home.replace("'NO ACCOUNT  ·  NO ACTIVATION'", "'ONE-DEVICE ACTIVATION'")
 home_path.write_text(home)
