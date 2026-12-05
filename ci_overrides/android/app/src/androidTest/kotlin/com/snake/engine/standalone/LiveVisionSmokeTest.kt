@@ -6,6 +6,8 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.PointF
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -13,6 +15,20 @@ import org.junit.runner.RunWith
 /** Regression test for the same bitmap vision code used by the live Accessibility service. */
 @RunWith(AndroidJUnit4::class)
 class LiveVisionSmokeTest {
+    @Test
+    fun queueLabelMatchingNormalizesSplitAndPunctuatedLabelsButRejectsGenericButtons() {
+        assertEquals("find opponent", normalizeQueueLabel("Find\\nOpponent!"))
+        assertEquals("quick play", normalizeQueueLabel("Quick-Play"))
+        assertEquals("join table", normalizeQueueLabel("JOIN   TABLE"))
+
+        assertTrue(isExplicitQueueLabel("find opponent", false))
+        assertTrue(isExplicitQueueLabel("quick play", false))
+        assertTrue(isExplicitQueueLabel("play carrom", true))
+        assertFalse(isExplicitQueueLabel("play", false))
+        assertFalse(isExplicitQueueLabel("play again", false))
+        assertFalse(isExplicitQueueLabel("join", true))
+    }
+
     @Test
     fun syntheticPoolTableProducesMatchAndTrajectoryPaths() {
         val bitmap = Bitmap.createBitmap(520, 312, Bitmap.Config.ARGB_8888)
