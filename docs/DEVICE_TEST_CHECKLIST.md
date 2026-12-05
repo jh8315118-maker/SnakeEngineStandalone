@@ -69,10 +69,12 @@ Test this first in an unranked / low-stakes practice environment. Start with Aut
 ## Auto Queue
 
 - [ ] Enable Auto Queue while the Live Assist Accessibility service is enabled.
-- [ ] In 8 Ball Pool, verify it detects a visible Find Match / Quick Play / Play Again control.
-- [ ] In Carrom Pool, verify it detects the intended Auto Table Join / Quick Play / Join control.
+- [ ] In 8 Ball Pool, verify it detects a visible Find Match / Find Opponent / Quick Play / Join Table control.
+- [ ] In Carrom Pool, verify it detects the intended Auto Table Join / Quick Play / Join Table control.
 - [ ] Confirm it reacts only to the visible intended queue control and does not tap unrelated menus.
+- [ ] Display a paid-table or purchase screen with a visible coin/fee label near the queue control; confirm Auto Queue pauses instead of tapping.
 - [ ] Confirm it does not trigger a purchase, coin top-up, paid-table entry, or payment confirmation.
+- [ ] Confirm generic standalone Play / Join labels and Play Again controls are ignored.
 - [ ] Confirm it does not tap the same button repeatedly while the game is loading or matchmaking.
 - [ ] Disable Auto Queue and confirm tapping stops.
 - [ ] Test with different language settings and screen resolutions; record any button text not recognized by OCR.
