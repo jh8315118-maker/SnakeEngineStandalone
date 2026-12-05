@@ -43,3 +43,18 @@ The original APK contains a compiled Flutter AOT library (`libapp.so`) and a str
 ## Scope exclusions retained by user request
 
 The standalone edition must not reintroduce account login, seller login, subscriptions, activation keys, key conversion/locking, device binding, or licensing gates. APK release signing remains solely for Android package authenticity and update compatibility.
+
+## Public product descriptions (secondary evidence, not APK proof)
+
+The public Snake Engine website currently advertises these feature categories:
+
+| Game | Publicly advertised capabilities | Not yet reproduced in the standalone build |
+|---|---|---|
+| 8 Ball Pool | Aim lines, power indicators, trajectory prediction; the homepage also lists Auto Play, Aim Assist, and Power Guide | In-game ball/table recognition, power-aware shot guidance, overlay aim lines, and any Auto Play behavior |
+| Carrom Pool | Rebound lines, Auto Aim, Safe Mode | Puck recognition, rebound prediction in the live game, Auto Aim, and Safe Mode |
+| Soccer Stars | Kick prediction, position guide, power control | Live field/player recognition, kick prediction overlay, position guide, and power control |
+| All supported games | Overlay-based activation and automatic compatibility updates are described on the public download page | Always-on foreground-game monitoring/overlay and verified game-version compatibility/update flow |
+
+Sources: [Snake Engine public homepage](https://www.snakeengine.com/) and [public download/compatibility page](https://www.snakeengine.com/download). These are current public marketing pages, not a decompilation of version 2.2.6. Treat them as a secondary feature checklist only; they do not prove that every advertised feature existed in the exact user-supplied 2.2.6 APK, nor do they disclose implementation details.
+
+The public pages do not establish Auto Queue behavior. Do not add an Auto Queue implementation to the standalone app based solely on another engine's APK class names or marketing material.
