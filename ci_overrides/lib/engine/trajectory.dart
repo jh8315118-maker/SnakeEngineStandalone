@@ -1,7 +1,7 @@
 import 'dart:math' as math;
 
 /// Clean-room 2D billiards geometry for an offline practice visualizer.
-/// Coordinates are normalized to [0, 1]. No game memory or input is accessed.
+/// Coordinates use caller-defined world units. No game memory or input is accessed.
 class Vec2 {
   const Vec2(this.x, this.y);
   final double x;
@@ -252,6 +252,13 @@ ShotPrediction predictPracticeShot({
     bounds: bounds,
     ballRadius: cueRadius,
   );
+  final pocketDistance = _firstPocketDistance(
+    origin: cueCenter,
+    direction: d,
+    pockets: pockets,
+    ballRadius: cueRadius,
+  );
+  final pathLimit = math.min(railDistance, pocketDistance);
 
   PracticeBall? hit;
   var hitDistance = double.infinity;
@@ -273,7 +280,7 @@ ShotPrediction predictPracticeShot({
     final discriminant = combinedRadius * combinedRadius - perpendicularSquared;
     if (discriminant < 0) continue;
     final nearContact = projection - math.sqrt(math.max(0, discriminant));
-    if (nearContact > 1e-8 && nearContact < hitDistance && nearContact < railDistance) {
+    if (nearContact > 1e-8 && nearContact < hitDistance && nearContact < pathLimit) {
       hit = ball;
       hitDistance = nearContact;
     }
@@ -298,6 +305,21 @@ ShotPrediction predictPracticeShot({
   final ghostCenter = cueCenter + d * hitDistance;
   final normal = (hit.center - ghostCenter).normalized();
   final normalSpeed = d.dot(normal);
+  if (normalSpeed <= 1e-8) {
+    final cuePath = traceRectangularTable(
+      origin: cueCenter,
+      direction: d,
+      bounds: bounds,
+      ballRadius: cueRadius,
+      maxRebounds: maxRebounds,
+      pockets: pockets,
+    );
+    return ShotPrediction(
+      cuePath: cuePath.points,
+      cueRebounds: cuePath.rebounds,
+      cuePocketed: cuePath.pocketed,
+    );
+  }
   final objectVelocity = normal * normalSpeed;
   final cueVelocity = d - objectVelocity;
 

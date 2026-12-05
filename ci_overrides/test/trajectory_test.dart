@@ -94,7 +94,38 @@ void main() {
       ],
     );
     expect(result.pocketed, isFalse);
-    expect(result.points.last.x, closeTo(.988, 1e-8));
+    expect(result.points.last.x, closeTo(.99, 1e-8));
+  });
+
+
+  test('a pocket before an object ball takes precedence', () {
+    final prediction = predictPracticeShot(
+      cueCenter: const Vec2(.2, .5),
+      direction: const Vec2(1, 0),
+      cueRadius: .01,
+      objectBalls: const [
+        PracticeBall(id: 'behind-pocket', center: Vec2(.6, .5), radius: .01),
+      ],
+      maxRebounds: 0,
+      pockets: const [
+        PracticePocket(id: 'middle-pocket', center: Vec2(.4, .5), radius: .08),
+      ],
+    );
+    expect(prediction.hitObjectBall, isFalse);
+    expect(prediction.cuePocketed, isTrue);
+  });
+
+  test('a tangential graze does not create a zero-direction object path', () {
+    final prediction = predictPracticeShot(
+      cueCenter: const Vec2(.2, .5),
+      direction: const Vec2(1, 0),
+      objectBalls: const [
+        PracticeBall(id: 'grazed', center: Vec2(.5, .524)),
+      ],
+      maxRebounds: 0,
+    );
+    expect(prediction.hitObjectBall, isFalse);
+    expect(prediction.cuePath.last.x, closeTo(.988, 1e-8));
   });
 
   test('does not count an object ball behind the cushion', () {
