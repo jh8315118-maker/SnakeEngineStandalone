@@ -57,8 +57,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         height: 52,
       ),
       applicationLegalese: 'Independent standalone build.\n\n'
-          'This edition keeps local game launching, device information, settings, and support links. '
-          'It does not use the original key, seller, subscription, or remote licensing workflow.',
+          'This edition uses its own one-device activation system and does not use the original seller or subscription workflow.',
     );
   }
 
@@ -119,7 +118,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   SizedBox(width: 12),
                   Expanded(
                     child: Text(
-                      'Standalone mode: no sign-in, activation key, device lock, subscription, or seller account is required.',
+                      'Activation uses this edition’s own one-device key system. No sign-in, subscription, or seller account is required.',
                       style: TextStyle(color: Colors.white70, height: 1.45, fontSize: 12),
                     ),
                   ),
