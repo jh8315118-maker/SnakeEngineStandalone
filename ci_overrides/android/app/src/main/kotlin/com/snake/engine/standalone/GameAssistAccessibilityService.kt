@@ -41,6 +41,7 @@ class GameAssistAccessibilityService : AccessibilityService() {
     private val worker = Executors.newSingleThreadExecutor()
     private val textRecognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
     private var overlay: AssistOverlay? = null
+    private var controlPanel: AssistControlPanel? = null
     @Volatile private var foregroundPackage: String? = null
     private var capturing = false
     private var autoShotArmed = true
@@ -87,13 +88,22 @@ class GameAssistAccessibilityService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        foregroundPackage = event?.packageName?.toString()
-            ?: rootInActiveWindow?.packageName?.toString()
+        val eventPackage = event?.packageName?.toString()
+        val rootPackage = rootInActiveWindow?.packageName?.toString()
+        foregroundPackage = when {
+            rootPackage == gamePackage || rootPackage == carromPackage -> rootPackage
+            eventPackage == gamePackage || eventPackage == carromPackage -> eventPackage
+            !eventPackage.isNullOrBlank() -> eventPackage
+            else -> rootPackage
+        }
+        val supportedGame = foregroundPackage == gamePackage || foregroundPackage == carromPackage
+        if (supportedGame) ensureControlPanel() else removeControlPanel()
+        refreshControlPanel()
         handler.removeCallbacks(poll)
         if (enabled() && foregroundPackage == gamePackage) handler.post(poll) else clearOverlay()
         handler.removeCallbacks(queuePoll)
-        if (autoQueueEnabled() && (foregroundPackage == gamePackage || foregroundPackage == carromPackage)) {
-            handler.postDelayed(queuePoll, 450L)
+        if (autoQueueEnabled() && supportedGame) {
+            handler.post(queuePoll)
         } else {
             // A user disable or departure from the supported game ends the
             // previous queue-screen session; a later re-enable may act again.
@@ -104,12 +114,14 @@ class GameAssistAccessibilityService : AccessibilityService() {
     override fun onInterrupt() {
         handler.removeCallbacks(poll)
         handler.removeCallbacks(queuePoll)
+        removeControlPanel()
         clearOverlay()
     }
 
     override fun onUnbind(intent: android.content.Intent?): Boolean {
         handler.removeCallbacks(poll)
         handler.removeCallbacks(queuePoll)
+        removeControlPanel()
         clearOverlay()
         instance = null
         return super.onUnbind(intent)
@@ -118,6 +130,7 @@ class GameAssistAccessibilityService : AccessibilityService() {
     override fun onDestroy() {
         handler.removeCallbacks(poll)
         handler.removeCallbacks(queuePoll)
+        removeControlPanel()
         clearOverlay()
         if (instance === this) instance = null
         worker.shutdown()
@@ -161,6 +174,110 @@ class GameAssistAccessibilityService : AccessibilityService() {
 
     private fun clearOverlay() {
         overlay?.post { overlay?.show(emptyList(), null, null) }
+    }
+
+    /** Separate touchable overlay: trajectory rendering remains non-touchable. */
+    private fun ensureControlPanel() {
+        if (controlPanel != null) return
+        val wm = getSystemService(WINDOW_SERVICE) as WindowManager
+        val density = resources.displayMetrics.density
+        val view = AssistControlPanel(this)
+        val params = WindowManager.LayoutParams(
+            (252f * density).toInt(), (188f * density).toInt(),
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.END
+            x = (10f * density).toInt()
+            y = (110f * density).toInt()
+        }
+        var downX = 0f
+        var downY = 0f
+        var startX = 0
+        var startY = 0
+        var moved = false
+        view.setOnTouchListener { _, event ->
+            when (event.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> {
+                    downX = event.rawX; downY = event.rawY
+                    startX = params.x; startY = params.y; moved = false
+                    true
+                }
+                android.view.MotionEvent.ACTION_MOVE -> {
+                    val dx = event.rawX - downX
+                    val dy = event.rawY - downY
+                    if (kotlin.math.abs(dx) > 8f || kotlin.math.abs(dy) > 8f) moved = true
+                    if (moved) {
+                        params.x = startX - dx.toInt()
+                        params.y = startY + dy.toInt()
+                        try { wm.updateViewLayout(view, params) } catch (_: RuntimeException) { }
+                    }
+                    true
+                }
+                android.view.MotionEvent.ACTION_UP -> {
+                    if (!moved) {
+                        when ((event.y / density).toInt()) {
+                            in 44..83 -> toggleFromPanel("enabled")
+                            in 84..125 -> toggleFromPanel("auto_play_enabled")
+                            in 126..169 -> toggleFromPanel("auto_queue_enabled")
+                        }
+                    }
+                    true
+                }
+                android.view.MotionEvent.ACTION_CANCEL -> true
+                else -> false
+            }
+        }
+        try {
+            wm.addView(view, params)
+            controlPanel = view
+            refreshControlPanel()
+        } catch (_: RuntimeException) {
+            controlPanel = null
+        }
+    }
+
+    private fun removeControlPanel() {
+        val view = controlPanel ?: return
+        try { (getSystemService(WINDOW_SERVICE) as WindowManager).removeView(view) }
+        catch (_: RuntimeException) { }
+        controlPanel = null
+    }
+
+    private fun refreshControlPanel() {
+        val view = controlPanel ?: return
+        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+        view.update(
+            foregroundPackage == gamePackage,
+            prefs.getBoolean(KEY_ENABLED, false),
+            prefs.getBoolean("auto_play_enabled", false),
+            prefs.getBoolean("auto_queue_enabled", false)
+        )
+    }
+
+    private fun toggleFromPanel(key: String) {
+        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+        val next = !prefs.getBoolean(key, false)
+        val edit = prefs.edit().putBoolean(key, next)
+        if (key == "auto_play_enabled" && next) edit.putBoolean(KEY_ENABLED, true)
+        edit.apply()
+        refreshControlPanel()
+        if (key == KEY_ENABLED || key == "auto_play_enabled") {
+            handler.removeCallbacks(poll)
+            if (enabled() && foregroundPackage == gamePackage) handler.post(poll) else clearOverlay()
+            if (!next && key == "auto_play_enabled") recordAutomationStatus("auto_play_status", "Disabled from in-game panel")
+        }
+        if (key == "auto_queue_enabled") {
+            handler.removeCallbacks(queuePoll)
+            if (next && (foregroundPackage == gamePackage || foregroundPackage == carromPackage)) handler.post(queuePoll)
+            else {
+                lastQueueSignature = null
+                if (!next) recordAutomationStatus("auto_queue_status", "Disabled from in-game panel")
+            }
+        }
     }
 
     private fun capture() {
@@ -1145,5 +1262,59 @@ class GameAssistAccessibilityService : AccessibilityService() {
             private set
         private const val PREFS = "game_assist"
         private const val KEY_ENABLED = "enabled"
+    }
+}
+
+/** Compact draggable in-game controls for live assist and automation. */
+private class AssistControlPanel(context: android.content.Context) : View(context) {
+    private val density = resources.displayMetrics.density
+    private val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(240, 13, 20, 31) }
+    private val border = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.rgb(124, 240, 0); style = Paint.Style.STROKE; strokeWidth = density
+    }
+    private val label = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; textSize = 11f*density }
+    private val muted = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.LTGRAY; textSize = 8f*density }
+    private val toggle = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var eightBall = true
+    private var trajectory = false
+    private var autoPlay = false
+    private var autoQueue = false
+
+    fun update(eightBall: Boolean, trajectory: Boolean, autoPlay: Boolean, autoQueue: Boolean) {
+        this.eightBall = eightBall; this.trajectory = trajectory
+        this.autoPlay = autoPlay; this.autoQueue = autoQueue
+        postInvalidate()
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val d = density
+        canvas.drawRoundRect(0f, 0f, width.toFloat(), height.toFloat(), 15f*d, 15f*d, bg)
+        canvas.drawRoundRect(.6f*d, .6f*d, width-.6f*d, height-.6f*d, 15f*d, 15f*d, border)
+        label.typeface = android.graphics.Typeface.DEFAULT_BOLD
+        label.textSize = 11f*d
+        canvas.drawText("SNAKE ENGINE", 13f*d, 22f*d, label)
+        muted.textSize = 8f*d
+        canvas.drawText(if (eightBall) "8 BALL POOL CONTROLS" else "CARROM POOL CONTROLS", 13f*d, 35f*d, muted)
+        drawRow(canvas, 52f*d, "Trajectory lines", trajectory, eightBall)
+        drawRow(canvas, 96f*d, "Auto Play", autoPlay, eightBall)
+        drawRow(canvas, 140f*d, "Auto Queue", autoQueue, true)
+        canvas.drawText("Drag panel to reposition", 13f*d, height-7f*d, muted)
+    }
+
+    private fun drawRow(canvas: Canvas, y: Float, name: String, active: Boolean, available: Boolean) {
+        val d = density
+        label.typeface = android.graphics.Typeface.DEFAULT
+        label.textSize = 11f*d
+        label.color = if (available) Color.WHITE else Color.GRAY
+        canvas.drawText(name, 13f*d, y+5f*d, label)
+        toggle.color = if (!available) Color.DKGRAY else if (active) Color.rgb(124,240,0) else Color.rgb(75,84,96)
+        canvas.drawRoundRect(width-58f*d, y-9f*d, width-13f*d, y+11f*d, 11f*d, 11f*d, toggle)
+        toggle.color = Color.WHITE
+        canvas.drawCircle(if (active && available) width-24f*d else width-47f*d, y+1f*d, 7f*d, toggle)
+        if (!available) {
+            muted.textSize = 7f*d
+            canvas.drawText("8 Ball only", width-96f*d, y+22f*d, muted)
+        }
     }
 }
