@@ -20,6 +20,10 @@ Foreground-app detection identifies a supported Android package from Usage Acces
 
 The practice model is clean-room geometry for an offline practice screen. It includes first object-ball collision, ghost-ball contact, ideal equal-mass collision paths, and rectangular cushion reflections. It does not currently model pockets, spin, throw, cloth friction, or game-specific table rules. It does not read or control another app.
 
+## Original APK feature audit
+
+See [the evidence-based feature audit](docs/ORIGINAL_APK_FEATURE_AUDIT.md) for the original APK's observed UI labels/assets, features intentionally removed at your request, and remaining items that still need verified implementation.
+
 ## Original engine limitations
 
 The reference APK contains compiled/stripped Flutter and native libraries, not the original readable source. Static APK inspection and other engines' metadata do not reveal the exact proprietary live-match detection or trajectory algorithms. The project does not claim those internals have been reproduced.
