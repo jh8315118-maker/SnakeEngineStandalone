@@ -130,6 +130,35 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-gradle-
 
+      - name: Configure Maven Central mirror fallback
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.gradle/init.d"
+          cat > "$HOME/.gradle/init.d/maven-central-fallback.gradle" <<'GRADLE'
+          def centralMirror = "https://maven-central.storage-download.googleapis.com/maven2"
+          gradle.settingsEvaluated { settings ->
+              settings.pluginManagement.repositories.maven {
+                  name = "MavenCentralGoogleMirror"
+                  url = uri(centralMirror)
+              }
+              settings.dependencyResolutionManagement.repositories.maven {
+                  name = "MavenCentralGoogleMirror"
+                  url = uri(centralMirror)
+              }
+          }
+          gradle.beforeProject { project ->
+              project.buildscript.repositories.maven {
+                  name = "MavenCentralGoogleMirror"
+                  url = uri(centralMirror)
+              }
+              project.repositories.maven {
+                  name = "MavenCentralGoogleMirror"
+                  url = uri(centralMirror)
+              }
+          }
+          GRADLE
+
       - name: Analyze, test, build, and verify final signed APK
         working-directory: source/SnakeEngineStandalone
         shell: bash
