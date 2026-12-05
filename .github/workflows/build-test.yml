@@ -6,6 +6,7 @@ on:
       - "SnakeEngineStandalone_PublicSource.zip"
       - ".github/workflows/**"
       - "ci_overrides/**"
+      - "server/**"
   workflow_dispatch:
 
 permissions:
@@ -16,6 +17,25 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+
+  licensing-worker-check:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - name: Install Worker dependencies
+        run: npm install
+      - name: Type-check licensing Worker
+        run: npm run check
   build-test-android:
     runs-on: ubuntu-latest
     timeout-minutes: 90
