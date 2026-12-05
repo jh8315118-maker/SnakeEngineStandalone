@@ -672,8 +672,12 @@ class GameAssistAccessibilityService : AccessibilityService() {
         aimAdjustAttempts = 0
         if (!autoShotArmed) return
         if (now - lastAutoShotAt < 4500L) return
-        val start = frame.powerBarStart ?: return
-        val end = frame.powerBarEnd ?: return
+        val start = frame.powerBarStart
+        val end = frame.powerBarEnd
+        if (start == null || end == null) {
+            recordAutomationStatus("auto_play_status", "Aim is ready · waiting for the power control to be visually located")
+            return
+        }
         val power = getSharedPreferences(PREFS, MODE_PRIVATE)
             .getInt("auto_play_power", 48).coerceIn(15, 85) / 100f
         val target = PointF(start.x, start.y + (end.y - start.y) * power)
