@@ -82,6 +82,8 @@ if missing_tiles:
             depth -= 1
             if depth == 0:
                 list_end = index + 1
+                if list_end < len(home) and home[list_end] == ",":
+                    list_end += 1
                 break
     if list_end is None:
         raise SystemExit("Could not find the end of the Profile ListTile")
