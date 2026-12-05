@@ -30,8 +30,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "22"
-          cache: npm
-          cache-dependency-path: server/package-lock.json
       - name: Install Worker dependencies
         run: npm install
       - name: Type-check licensing Worker
