@@ -240,6 +240,14 @@ if channel_name not in activity:
                     "getForegroundPackage" -> result.success(
                         if (hasUsageAccess()) currentForegroundPackage() else null
                     )
+                    "shareApp" -> {
+                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_TEXT, "Snake Engine 2.2.6 — independent standalone edition")
+                        }
+                        startActivity(Intent.createChooser(shareIntent, "Share Snake Engine"))
+                        result.success(true)
+                    }
                     else -> result.notImplemented()
                 }
             }
