@@ -16,6 +16,14 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class LiveVisionSmokeTest {
     @Test
+    fun floatingPanelRowsMapToTrajectoryAutoPlayAndAutoQueue() {
+        assertEquals("trajectory", assistPanelActionForY(70f))
+        assertEquals("auto_play", assistPanelActionForY(106f))
+        assertEquals("auto_queue", assistPanelActionForY(142f))
+        assertEquals(null, assistPanelActionForY(170f))
+    }
+
+    @Test
     fun floatingPanelDistinguishesTapsFromIntentionalDragsUsingPixelTouchSlop() {
         assertFalse(exceedsPanelTouchSlop(dxPx = 5f, dyPx = 7f, touchSlopPx = 12f))
         assertTrue(exceedsPanelTouchSlop(dxPx = 14f, dyPx = 2f, touchSlopPx = 12f))
