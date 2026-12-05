@@ -286,7 +286,7 @@ if '"openLiveAssistSettings"' not in activity:
                     )
                     "setAutoPlayMode" -> {
                         val value = call.argument<String>("value")
-                        if (value !in setOf("pro_fast", "pro_player", "fast_mode")) {
+                        if (value == null || value !in setOf("pro_fast", "pro_player", "fast_mode")) {
                             result.error("INVALID_ARGUMENT", "Unsupported Auto Play mode", null)
                         } else {
                             getSharedPreferences("game_assist", Context.MODE_PRIVATE).edit()
