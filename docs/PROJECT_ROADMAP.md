@@ -34,3 +34,11 @@ The King MC shader assets establish line/ball rendering concepts; class names in
 The public product pages describe 8 Ball Pool aim lines, power indicators, trajectory prediction and Auto Play; Carrom Pool rebound lines, Auto Aim and Safe Mode; and Soccer Stars kick prediction, positioning guides and power control. The current standalone app does not reproduce these as live in-game features. It currently has an offline billiards practice predictor and foreground-package diagnostic only. Public product descriptions are secondary evidence, not proof of every feature in APK 2.2.6. See `docs/ORIGINAL_APK_FEATURE_AUDIT.md`.
 
 No Auto Queue behavior has been verified for Snake Engine 2.2.6. It remains out of scope unless supported by direct evidence from the original app.
+
+## Latest verified build
+
+The no-key release build at commit `b6bad40ff2607acf4728f77b7b566098a5b283f3` completed successfully in GitHub Actions on 2026-12-05. Flutter analysis and widget tests passed; the APK was built, verified with APK Signature Scheme v2 using the persistent standalone release certificate, installed and launched on an Android 15 emulator, checksummed, and uploaded as artifact `snake-engine-standalone-2.2.6-final-apk`.
+
+APK SHA-256: `806aae160798d3a889bc8e49d56d124286d7ab513ea3fe533bec7fc59b3140a3`.
+
+The emulator test verifies installation and launch only. It does not test every screen, real-game integration, live match detection, or physical-device/OEM behavior. The physical-device checklist remains outstanding.
