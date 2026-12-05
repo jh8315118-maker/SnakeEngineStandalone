@@ -23,12 +23,12 @@ class FakeStatement {
   async run() {
     const v = this.values;
     if (this.sql.startsWith("INSERT INTO licenses")) {
-      const [id, key_hash, masked_key, note, created_at, expires_at] = v;
+      const [id, key_hash, masked_key, note, created_at, expires_at, device_hash] = v;
       this.db.rows.set(String(id), {
         id: String(id), key_hash: String(key_hash), masked_key: String(masked_key),
         note: String(note), created_at: Number(created_at),
         expires_at: expires_at == null ? null : Number(expires_at),
-        status: "active", device_hash: null, activated_at: null,
+        status: "active", device_hash: device_hash == null ? null : String(device_hash), activated_at: null,
       });
       return { meta: { changes: 1 } };
     }
@@ -240,4 +240,33 @@ test("activation rejects malformed installation identifiers", async () => {
     key, installation_id: "not-a-uuid-0000-000000000000",
   });
   assert.equal(invalid.response.status, 400);
+});
+
+
+test("administrator can pre-bind a key to a displayed Device ID", async () => {
+  const currentEnv = env();
+  const deviceId = "77777777-7777-4777-8777-777777777777";
+  const created = await request(currentEnv, "/admin/keys", "POST", {
+    count: 1, days: 7, device_id: deviceId,
+  }, adminToken);
+  assert.equal(created.response.status, 200);
+  const item = (created.data.keys as Array<{ id: string; key: string; device_bound: boolean }>)[0];
+  assert.equal(item.device_bound, true);
+
+  const sameDevice = await request(currentEnv, "/v1/activate", "POST", {
+    key: item.key, installation_id: deviceId,
+  });
+  assert.equal(sameDevice.response.status, 200);
+
+  const otherDevice = await request(currentEnv, "/v1/activate", "POST", {
+    key: item.key, installation_id: "88888888-8888-4888-8888-888888888888",
+  });
+  assert.equal(otherDevice.response.status, 409);
+});
+
+test("administrator cannot pre-bind a key to a malformed Device ID", async () => {
+  const result = await request(env(), "/admin/keys", "POST", {
+    count: 1, days: 7, device_id: "not-a-device-id",
+  }, adminToken);
+  assert.equal(result.response.status, 400);
 });
