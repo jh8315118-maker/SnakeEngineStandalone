@@ -9,7 +9,6 @@ on:
       - ".github/workflows/final-release.yml"
       - "ci_overrides/**"
       - "SnakeEngineStandalone_PublicSource.zip"
-      - "server/**"
 
 permissions:
   contents: read
@@ -40,15 +39,11 @@ jobs:
           install -D ci_overrides/pubspec.yaml "$PROJECT/pubspec.yaml"
           install -D ci_overrides/lib/screens/help_screen.dart "$PROJECT/lib/screens/help_screen.dart"
           install -D ci_overrides/lib/screens/settings_screen.dart "$PROJECT/lib/screens/settings_screen.dart"
-          install -D ci_overrides/lib/services/license_service.dart "$PROJECT/lib/services/license_service.dart"
-          install -D ci_overrides/lib/screens/activation_screen.dart "$PROJECT/lib/screens/activation_screen.dart"
-          install -D ci_overrides/lib/widgets/license_gate.dart "$PROJECT/lib/widgets/license_gate.dart"
           install -D ci_overrides/lib/engine/trajectory.dart "$PROJECT/lib/engine/trajectory.dart"
           install -D ci_overrides/lib/screens/practice_trajectory_screen.dart "$PROJECT/lib/screens/practice_trajectory_screen.dart"
           install -D ci_overrides/lib/screens/game_detection_screen.dart "$PROJECT/lib/screens/game_detection_screen.dart"
           install -D ci_overrides/test/trajectory_test.dart "$PROJECT/test/trajectory_test.dart"
           install -D ci_overrides/test/game_detection_screen_test.dart "$PROJECT/test/game_detection_screen_test.dart"
-          python3 ci_overrides/integrate_activation.py
           install -D ci_overrides/android/app/src/main/AndroidManifest.xml "$PROJECT/android/app/src/main/AndroidManifest.xml"
           install -D ci_overrides/android/app/src/main/res/values/colors.xml "$PROJECT/android/app/src/main/res/values/colors.xml"
           install -D ci_overrides/android/app/src/main/res/drawable/launch_background.xml "$PROJECT/android/app/src/main/res/drawable/launch_background.xml"
@@ -84,9 +79,6 @@ jobs:
           set -euo pipefail
           yes | sdkmanager --licenses >/dev/null || true
           sdkmanager "platforms;android-36" "build-tools;36.0.0" "platform-tools"
-
-      - name: Allow the required activation network permission in source validation
-        run: python3 ci_overrides/allow_activation_network.py
 
       - name: Validate source
         working-directory: source/SnakeEngineStandalone
@@ -130,24 +122,31 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-gradle-
 
-      - name: Configure Maven Central mirror fallback
+      - name: Configure Gradle plugin and dependency repositories
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p "$HOME/.gradle/init.d"
-          cat > "$HOME/.gradle/init.d/maven-central-fallback.gradle" <<'GRADLE'
+          cat > "$HOME/.gradle/init.d/android-repositories.gradle" <<'GRADLE'
           def centralMirror = "https://maven-central.storage-download.googleapis.com/maven2"
           gradle.settingsEvaluated { settings ->
+              settings.pluginManagement.repositories.gradlePluginPortal()
+              settings.pluginManagement.repositories.google()
+              settings.pluginManagement.repositories.mavenCentral()
               settings.pluginManagement.repositories.maven {
                   name = "MavenCentralGoogleMirror"
                   url = uri(centralMirror)
               }
+              settings.dependencyResolutionManagement.repositories.google()
+              settings.dependencyResolutionManagement.repositories.mavenCentral()
               settings.dependencyResolutionManagement.repositories.maven {
                   name = "MavenCentralGoogleMirror"
                   url = uri(centralMirror)
               }
           }
           gradle.beforeProject { project ->
+              project.buildscript.repositories.google()
+              project.buildscript.repositories.mavenCentral()
               project.buildscript.repositories.maven {
                   name = "MavenCentralGoogleMirror"
                   url = uri(centralMirror)
