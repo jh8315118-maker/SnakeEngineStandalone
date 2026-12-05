@@ -243,6 +243,32 @@ class GameAssistAccessibilityService : AccessibilityService() {
 
     private data class ScreenText(val text: String, val bounds: Rect)
 
+    /**
+     * Avoid blindly joining a table when a fee, coin amount, or purchase prompt is
+     * visible close to the detected matchmaking control. This is deliberately
+     * conservative: a false positive pauses AutoQueue rather than spending currency.
+     */
+    private fun hasNearbyPaymentContext(lines: List<ScreenText>, button: Rect): Boolean {
+        val paymentPattern = Regex("""\\b(coins?|cash|entry\\s+fee|fee|buy|purchase|paid)\\b|[$€£]""")
+        val radius = max(240, max(button.width(), button.height()) * 6)
+        return lines.any { line ->
+            val label = line.text.lowercase(Locale.US)
+            if (!paymentPattern.containsMatchIn(label)) return@any false
+            val rect = line.bounds
+            val dx = when {
+                rect.right < button.left -> button.left - rect.right
+                rect.left > button.right -> rect.left - button.right
+                else -> 0
+            }
+            val dy = when {
+                rect.bottom < button.top -> button.top - rect.bottom
+                rect.top > button.bottom -> rect.top - button.bottom
+                else -> 0
+            }
+            dx <= radius && dy <= radius
+        }
+    }
+
     private fun recognizeText(bitmap: Bitmap): List<ScreenText> {
         return try {
             val result = Tasks.await(
@@ -264,9 +290,9 @@ class GameAssistAccessibilityService : AccessibilityService() {
     private fun attemptAutoQueueFromText(lines: List<ScreenText>, offsetX: Int, offsetY: Int) {
         if (!autoQueueEnabled() || lines.isEmpty()) return
         val allowed = if (foregroundPackage == carromPackage) {
-            setOf("play carrom", "play disc pool", "find match", "quick play", "join table", "play now", "play again")
+            setOf("play carrom", "play disc pool", "find match", "quick play", "join table")
         } else {
-            setOf("find opponent", "find match", "quick play", "join table", "play now", "play again")
+            setOf("find opponent", "find match", "quick play", "join table")
         }
         fun normalize(value: String) = value.lowercase(Locale.US)
             .replace(Regex("[^a-z0-9 ]"), " ")
@@ -296,6 +322,10 @@ class GameAssistAccessibilityService : AccessibilityService() {
 
         val button = candidate.first.bounds
         if (button.isEmpty || button.width() < 10 || button.height() < 6) return
+        if (hasNearbyPaymentContext(lines, button)) {
+            recordAutomationStatus("auto_queue_status", "Paused: possible paid-table or purchase screen")
+            return
+        }
         val x = button.exactCenterX() + offsetX
         val y = button.exactCenterY() + offsetY
         val tap = Path().apply { moveTo(x, y) }
@@ -463,15 +493,17 @@ class GameAssistAccessibilityService : AccessibilityService() {
         val root = rootInActiveWindow ?: return
         if (root.packageName?.toString() != foregroundPackage) return
         val allowed = if (foregroundPackage == carromPackage) {
-            setOf("play carrom", "play disc pool", "find match", "quick play", "join table", "play now", "play again")
+            setOf("play carrom", "play disc pool", "find match", "quick play", "join table")
         } else {
-            setOf("find opponent", "find match", "quick play", "join table", "play now", "play again")
+            setOf("find opponent", "find match", "quick play", "join table")
         }
         val queue = java.util.ArrayDeque<AccessibilityNodeInfo>()
         queue.add(root)
         val labels = mutableListOf<String>()
+        val screenText = mutableListOf<ScreenText>()
         var chosen: AccessibilityNodeInfo? = null
         var chosenLabel: String? = null
+        var chosenTargetBounds: Rect? = null
         while (queue.isNotEmpty()) {
             val node = queue.removeFirst()
             if (!node.isVisibleToUser) {
@@ -480,21 +512,34 @@ class GameAssistAccessibilityService : AccessibilityService() {
             }
             val label = (node.text?.toString() ?: node.contentDescription?.toString() ?: "")
                 .trim().lowercase(Locale.US)
-            if (label.isNotEmpty()) labels.add(label)
+            if (label.isNotEmpty()) {
+                labels.add(label)
+                val rect = Rect()
+                node.getBoundsInScreen(rect)
+                if (!rect.isEmpty) screenText.add(ScreenText(label, rect))
+            }
             if (chosen == null && label in allowed && node.isEnabled) {
-                var clickable: AccessibilityNodeInfo? = node
-                while (clickable != null && !clickable.isClickable) clickable = clickable.parent
-                chosen = clickable ?: node
-                chosenLabel = label
+                val targetBounds = Rect()
+                node.getBoundsInScreen(targetBounds)
+                if (!targetBounds.isEmpty) {
+                    var clickable: AccessibilityNodeInfo? = node
+                    while (clickable != null && !clickable.isClickable) clickable = clickable.parent
+                    chosen = clickable ?: node
+                    chosenLabel = label
+                    chosenTargetBounds = targetBounds
+                }
             }
             for (i in 0 until node.childCount) node.getChild(i)?.let(queue::add)
         }
         val signature = labels.distinct().sorted().joinToString("|")
         val now = System.currentTimeMillis()
         if (chosen == null || signature == lastQueueSignature || now - lastQueueActionAt < 2500L) return
-        val bounds = android.graphics.Rect()
-        chosen?.getBoundsInScreen(bounds)
-        if (bounds.isEmpty || bounds.width() < 8 || bounds.height() < 8) return
+        val bounds = chosenTargetBounds ?: return
+        if (bounds.width() < 8 || bounds.height() < 8) return
+        if (hasNearbyPaymentContext(screenText, bounds)) {
+            recordAutomationStatus("auto_queue_status", "Paused: possible paid-table or purchase screen")
+            return
+        }
         val clicked = chosen?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
         val sent = if (clicked) true else {
             val tap = Path().apply { moveTo(bounds.exactCenterX(), bounds.exactCenterY()) }
