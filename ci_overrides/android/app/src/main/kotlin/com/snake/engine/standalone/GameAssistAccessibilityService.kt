@@ -46,6 +46,15 @@ internal fun normalizeQueueLabel(value: String): String =
 internal fun exceedsPanelTouchSlop(dxPx: Float, dyPx: Float, touchSlopPx: Float): Boolean =
     kotlin.math.abs(dxPx) > touchSlopPx || kotlin.math.abs(dyPx) > touchSlopPx
 
+/** Maps the three visible floating-panel rows to their actual actions. */
+internal fun assistPanelActionForY(yDp: Float): String? =
+    when (yDp.toInt()) {
+        in 56..84 -> "trajectory"
+        in 85..121 -> "auto_play"
+        in 122..158 -> "auto_queue"
+        else -> null
+    }
+
 /** Only explicit matchmaking controls are actionable; generic Play/Join labels are rejected. */
 internal fun isExplicitQueueLabel(label: String, isCarrom: Boolean): Boolean =
     if (isCarrom) {
@@ -329,10 +338,10 @@ class GameAssistAccessibilityService : AccessibilityService() {
                 }
                 android.view.MotionEvent.ACTION_UP -> {
                     if (!moved) {
-                        when ((event.y / density).toInt()) {
-                            in 56..84 -> if (foregroundPackage == gamePackage) toggleFromPanel("enabled")
-                            in 85..121 -> if (foregroundPackage == gamePackage) toggleFromPanel("auto_play_enabled")
-                            in 122..158 -> toggleFromPanel("auto_queue_enabled")
+                        when (assistPanelActionForY(event.y / density)) {
+                            "trajectory" -> if (foregroundPackage == gamePackage) toggleFromPanel("enabled")
+                            "auto_play" -> if (foregroundPackage == gamePackage) toggleFromPanel("auto_play_enabled")
+                            "auto_queue" -> toggleFromPanel("auto_queue_enabled")
                         }
                     }
                     true
