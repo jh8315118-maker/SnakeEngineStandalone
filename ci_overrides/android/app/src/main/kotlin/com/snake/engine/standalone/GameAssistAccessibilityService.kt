@@ -790,6 +790,11 @@ class GameAssistAccessibilityService : AccessibilityService() {
                 val powerX = max(8f, table.left * .22f) * sx + offsetX
                 val powerStartY = (table.top + th * .12f) * sy + offsetY
                 val powerEndY = (table.bottom - th * .12f) * sy + offsetY
+                // Never send an Auto Play release gesture using guessed screen
+                // coordinates alone. The left-side power control must be visually
+                // corroborated in this frame; otherwise both endpoints stay null.
+                val powerBarStart = if (leftPowerControl) PointF(powerX, powerStartY) else null
+                val powerBarEnd = if (leftPowerControl) PointF(powerX, powerEndY) else null
                 return Frame(
                     translated,
                     translatedCue,
@@ -799,8 +804,8 @@ class GameAssistAccessibilityService : AccessibilityService() {
                     status,
                     blobs.size,
                     direction != null,
-                    PointF(powerX, powerStartY),
-                    PointF(powerX, powerEndY),
+                    powerBarStart,
+                    powerBarEnd,
                     currentDirection,
                     recommended,
                     (cue?.radius ?: tw * .018f) * sx,
