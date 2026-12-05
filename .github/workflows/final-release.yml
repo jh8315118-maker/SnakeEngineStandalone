@@ -40,6 +40,9 @@ jobs:
           install -D ci_overrides/lib/services/license_service.dart "$PROJECT/lib/services/license_service.dart"
           install -D ci_overrides/lib/screens/activation_screen.dart "$PROJECT/lib/screens/activation_screen.dart"
           install -D ci_overrides/lib/widgets/license_gate.dart "$PROJECT/lib/widgets/license_gate.dart"
+          install -D ci_overrides/lib/engine/trajectory.dart "$PROJECT/lib/engine/trajectory.dart"
+          install -D ci_overrides/lib/screens/practice_trajectory_screen.dart "$PROJECT/lib/screens/practice_trajectory_screen.dart"
+          install -D ci_overrides/test/trajectory_test.dart "$PROJECT/test/trajectory_test.dart"
           python3 ci_overrides/integrate_activation.py
           install -D ci_overrides/android/app/src/main/res/values/colors.xml "$PROJECT/android/app/src/main/res/values/colors.xml"
           install -D ci_overrides/android/app/src/main/res/drawable/launch_background.xml "$PROJECT/android/app/src/main/res/drawable/launch_background.xml"
