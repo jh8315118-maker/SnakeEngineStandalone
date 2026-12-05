@@ -3,11 +3,13 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "check": "tsc --noEmit"
+    "check": "npm run test && tsc --noEmit",
+    "test": "tsx --test test/*.test.ts"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "*",
     "typescript": "^5.9.3",
-    "wrangler": "^4.52.0"
+    "wrangler": "^4.52.0",
+    "tsx": "^4.20.6"
   }
 }
