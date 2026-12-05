@@ -1,0 +1,130 @@
+name: Build final signed Android APK
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: snake-engine-final-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Extract and prepare standalone project
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s SnakeEngineStandalone_PublicSource.zip
+          unzip -q SnakeEngineStandalone_PublicSource.zip -d source
+          PROJECT=source/SnakeEngineStandalone
+          test -f "$PROJECT/pubspec.yaml"
+          install -D ci_overrides/pubspec.yaml "$PROJECT/pubspec.yaml"
+          install -D ci_overrides/lib/screens/help_screen.dart "$PROJECT/lib/screens/help_screen.dart"
+          install -D ci_overrides/lib/screens/settings_screen.dart "$PROJECT/lib/screens/settings_screen.dart"
+          install -D ci_overrides/android/app/src/main/res/values/colors.xml "$PROJECT/android/app/src/main/res/values/colors.xml"
+          install -D ci_overrides/android/app/src/main/res/drawable/launch_background.xml "$PROJECT/android/app/src/main/res/drawable/launch_background.xml"
+          install -D ci_overrides/android/app/src/main/res/drawable-v21/launch_background.xml "$PROJECT/android/app/src/main/res/drawable-v21/launch_background.xml"
+          patch -p1 -d "$PROJECT" < ci_overrides/test_widget_test.patch
+          chmod +x "$PROJECT/android/gradlew" "$PROJECT"/scripts/*.sh
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Flutter 3.50.1
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: "3.50.1"
+          cache: true
+          pub-cache: true
+
+      - name: Check Android SDK
+        run: |
+          set -euo pipefail
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)"
+          test -n "$SDKMANAGER"
+          test -x "$SDKMANAGER"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
+
+      - name: Install Android platform and build tools
+        run: |
+          set -euo pipefail
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" "platform-tools"
+
+      - name: Validate source
+        working-directory: source/SnakeEngineStandalone
+        run: python3 scripts/validate_source.py
+
+      - name: Configure persistent release signing key
+        working-directory: source/SnakeEngineStandalone
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [[ -z "${!name:-}" ]]; then
+              echo "ERROR: Required GitHub Actions secret $name is not configured." >&2
+              exit 2
+            fi
+          done
+          mkdir -p android/app
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/snake-engine-release.p12
+          test -s android/app/snake-engine-release.p12
+          cat > android/key.properties <<EOF
+          storePassword=$ANDROID_KEYSTORE_PASSWORD
+          keyPassword=$ANDROID_KEY_PASSWORD
+          keyAlias=$ANDROID_KEY_ALIAS
+          storeFile=app/snake-engine-release.p12
+          EOF
+          CERT_FINGERPRINT="$(keytool -list -v -keystore android/app/snake-engine-release.p12 -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" | awk -F': ' '/SHA256:/{print $2; exit}')"
+          test -n "$CERT_FINGERPRINT"
+          printf 'SHA256: %s\n' "$CERT_FINGERPRINT" > "$RUNNER_TEMP/release_certificate_info.txt"
+          echo "CERT_INFO=$RUNNER_TEMP/release_certificate_info.txt" >> "$GITHUB_ENV"
+
+      - name: Analyze, test, build, and verify final signed APK
+        working-directory: source/SnakeEngineStandalone
+        run: ./scripts/build_release.sh
+
+      - name: Install and launch final APK in Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: cd source/SnakeEngineStandalone && ./scripts/device_smoke_test.sh
+
+      - name: Calculate APK checksum
+        working-directory: source/SnakeEngineStandalone
+        run: sha256sum build/app/outputs/flutter-apk/app-release.apk > build/app/outputs/flutter-apk/app-release.apk.sha256
+
+      - name: Upload final signed APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: snake-engine-standalone-2.2.6-final-apk
+          path: |
+            source/SnakeEngineStandalone/build/app/outputs/flutter-apk/app-release.apk
+            source/SnakeEngineStandalone/build/app/outputs/flutter-apk/app-release.apk.sha256
+          if-no-files-found: error
+          retention-days: 90
