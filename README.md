@@ -22,3 +22,8 @@ The reference APK contains compiled Dart/native code. The available files do not
 ## Build verification
 
 [GitHub Actions](./actions) runs source validation, Flutter analysis, widget tests, an Android release build, Android signature verification, and an emulator install/launch check. The CI signing key is disposable and the test APK is not published. A final installable APK still requires a persistent signing identity and physical-device checks.
+
+
+## Current CI source corrections
+
+The automated build applies the checked-in files under `ci_overrides/` to the extracted ZIP before running Flutter. These corrections declare nested recovered asset folders and fix the Help screen context parameter and the Settings switch color API. The archive is preserved as the uploaded recovery baseline; the overrides are versioned separately so their changes remain reviewable.
