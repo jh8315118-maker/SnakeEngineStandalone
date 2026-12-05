@@ -231,6 +231,15 @@ if '"openLiveAssistSettings"' not in activity:
     if marker not in activity:
         raise SystemExit("Could not locate shareApp MethodChannel branch for Live Assist")
     operations = '''                    "isLiveAssistServiceEnabled" -> result.success(hasLiveAssistAccessibilityService())
+                    "isLiveAssistServiceConnected" -> result.success(GameAssistAccessibilityService.instance != null)
+                    "getLiveAssistDiagnosticStatus" -> result.success(
+                        getSharedPreferences("game_assist", Context.MODE_PRIVATE)
+                            .getString("diagnostic_status", "Waiting for Accessibility service") ?: "Waiting for Accessibility service"
+                    )
+                    "getLiveAssistLastError" -> result.success(
+                        getSharedPreferences("game_assist", Context.MODE_PRIVATE)
+                            .getString("live_assist_error", "") ?: ""
+                    )
                     "openLiveAssistSettings" -> {
                         startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
                         result.success(true)
@@ -245,6 +254,7 @@ if '"openLiveAssistSettings"' not in activity:
                         } else {
                             getSharedPreferences("game_assist", Context.MODE_PRIVATE)
                                 .edit().putBoolean("enabled", value).apply()
+                            GameAssistAccessibilityService.instance?.refreshSettings()
                             result.success(true)
                         }
                     }
@@ -265,7 +275,13 @@ if '"openLiveAssistSettings"' not in activity:
                         if (value == null) result.error("INVALID_ARGUMENT", "value must be a boolean", null)
                         else {
                             getSharedPreferences("game_assist", Context.MODE_PRIVATE).edit()
-                                .putBoolean("auto_play_enabled", value).apply()
+                                .putBoolean("auto_play_enabled", value)
+                                .apply()
+                            if (value) {
+                                getSharedPreferences("game_assist", Context.MODE_PRIVATE).edit()
+                                    .putBoolean("enabled", true).apply()
+                            }
+                            GameAssistAccessibilityService.instance?.refreshSettings()
                             result.success(true)
                         }
                     }
@@ -306,6 +322,7 @@ if '"openLiveAssistSettings"' not in activity:
                         else {
                             getSharedPreferences("game_assist", Context.MODE_PRIVATE).edit()
                                 .putBoolean("auto_queue_enabled", value).apply()
+                            GameAssistAccessibilityService.instance?.refreshSettings()
                             result.success(true)
                         }
                     }
