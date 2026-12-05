@@ -113,13 +113,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
             child: Padding(
               padding: EdgeInsets.all(16),
               child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Icon(Icons.verified_user_outlined, color: Color(0xFF7CF000)),
+                  Icon(Icons.lock_outline_rounded, color: Color(0xFF7CF000)),
                   SizedBox(width: 12),
                   Expanded(
                     child: Text(
-                      'No activation key, seller login, subscription, or remote license is required.',
-                      style: TextStyle(color: Colors.white70, height: 1.4),
+                      'Standalone mode: no sign-in, activation key, device lock, subscription, or seller account is required.',
+                      style: TextStyle(color: Colors.white70, height: 1.45, fontSize: 12),
                     ),
                   ),
                 ],
