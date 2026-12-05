@@ -17,7 +17,7 @@ class _GameDetectionScreenState extends State<GameDetectionScreen> with WidgetsB
   };
   Timer? _poller;
   bool _hasAccess = false, _loading = true, _busy = false;
-  bool _monitoring = false, _monitorEnabled = true, _monitorActionBusy = false, _autoStartAttempted = false;
+  bool _monitoring = false, _monitorEnabled = true, _monitorActionBusy = false;
   String? _foregroundPackage, _error;
 
   @override
@@ -68,19 +68,17 @@ class _GameDetectionScreenState extends State<GameDetectionScreen> with WidgetsB
 
       // Start the persistent monitor once the user has granted Usage Access.
       final enabled = await _channel.invokeMethod<bool>('isDetectionMonitoringEnabled') ?? true;
-      if (enabled && !_autoStartAttempted) {
-        _autoStartAttempted = true;
+      var running = await _channel.invokeMethod<bool>('isDetectionMonitoring') ?? false;
+      if (enabled && !running) {
         await _channel.invokeMethod<bool>('startDetectionMonitoring');
+        running = await _channel.invokeMethod<bool>('isDetectionMonitoring') ?? false;
       }
-      final values = await Future.wait<Object?>([
-        _channel.invokeMethod<String>('getForegroundPackage'),
-        _channel.invokeMethod<bool>('isDetectionMonitoring'),
-      ]);
+      final foregroundPackage = await _channel.invokeMethod<String>('getForegroundPackage');
       if (mounted) {
         setState(() {
           _hasAccess = true;
-          _foregroundPackage = values[0] as String?;
-          _monitoring = values[1] as bool? ?? false;
+          _foregroundPackage = foregroundPackage;
+          _monitoring = running;
           _monitorEnabled = enabled;
           _loading = false;
           _error = null;

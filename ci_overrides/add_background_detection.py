@@ -39,6 +39,8 @@ class GameDetectionService : Service() {
         "com.miniclip.soccerstars" to "Soccer Stars"
     )
     private var lastText = ""
+    private var lastUsageEventTime = 0L
+    private var foregroundPackage: String? = null
     private val poll = object : Runnable {
         override fun run() {
             refreshNotification()
@@ -122,24 +124,31 @@ class GameDetectionService : Service() {
     private fun currentForegroundPackage(): String? {
         val manager = getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
         val now = System.currentTimeMillis()
-        val events = manager.queryEvents(now - 24L * 60L * 60L * 1000L, now) ?: return null
+        // Read the full recent history once, then only new events with a small overlap.
+        // This avoids rescanning a full day of usage events every 1.5 seconds.
+        val from = if (lastUsageEventTime == 0L) {
+            now - 24L * 60L * 60L * 1000L
+        } else {
+            (lastUsageEventTime - 2000L).coerceAtLeast(0L)
+        }
+        val events = manager.queryEvents(from, now) ?: return null
         val event = UsageEvents.Event()
-        var newestTimestamp = 0L
-        var newestPackage: String? = null
-        var newestWasForeground = false
         while (events.hasNextEvent()) {
             events.getNextEvent(event)
+            if (event.timeStamp < lastUsageEventTime - 2000L) continue
             val foreground = event.eventType == UsageEvents.Event.ACTIVITY_RESUMED ||
                 event.eventType == UsageEvents.Event.MOVE_TO_FOREGROUND
             val background = event.eventType == UsageEvents.Event.ACTIVITY_PAUSED ||
                 event.eventType == UsageEvents.Event.MOVE_TO_BACKGROUND
-            if ((foreground || background) && event.timeStamp >= newestTimestamp) {
-                newestTimestamp = event.timeStamp
-                newestWasForeground = foreground
-                newestPackage = if (foreground) event.packageName else null
+            if (foreground) {
+                foregroundPackage = event.packageName
+                lastUsageEventTime = maxOf(lastUsageEventTime, event.timeStamp)
+            } else if (background) {
+                if (foregroundPackage == event.packageName) foregroundPackage = null
+                lastUsageEventTime = maxOf(lastUsageEventTime, event.timeStamp)
             }
         }
-        return if (newestWasForeground && newestPackage in games) newestPackage else null
+        return foregroundPackage?.takeIf { it in games }
     }
 
     companion object {
