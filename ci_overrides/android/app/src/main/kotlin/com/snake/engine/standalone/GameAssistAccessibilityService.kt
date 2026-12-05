@@ -736,9 +736,9 @@ class GameAssistAccessibilityService : AccessibilityService() {
 
     private fun triggerAutoPlay(frame: Frame?) {
         if (frame == null || !frame.matchDetected) {
-            autoShotArmed = true
+            // Match/ball OCR can flicker during a shot. Preserve the post-shot
+            // lock until a later confirmed frame proves the balls have settled.
             aimAdjustAttempts = 0
-            ballSettleGate.reset()
             recordAutomationStatus("auto_play_status", "Waiting for a confirmed live match")
             return
         }
@@ -752,9 +752,9 @@ class GameAssistAccessibilityService : AccessibilityService() {
         // Fail closed: an aim line can remain visible during an opponent turn.
         // Only release a shot when OCR positively identifies this player's turn.
         if (!frame.playerTurnConfirmed) {
-            autoShotArmed = true
+            // Do not clear the post-shot lock on a transient OCR miss or on
+            // the opponent's turn. It is checked again when our turn returns.
             aimAdjustAttempts = 0
-            ballSettleGate.reset()
             recordAutomationStatus("auto_play_status", "Waiting for a confirmed your-turn indicator")
             return
         }
