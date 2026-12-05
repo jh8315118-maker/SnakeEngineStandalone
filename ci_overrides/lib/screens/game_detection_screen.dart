@@ -18,12 +18,14 @@ class _GameDetectionScreenState extends State<GameDetectionScreen> with WidgetsB
   Timer? _poller;
   bool _hasAccess = false, _loading = true, _busy = false;
   bool _monitoring = false, _monitorEnabled = true, _monitorActionBusy = false;
-  bool _assistServiceEnabled = false, _assistEnabled = false, _assistBusy = false;
+  bool _assistServiceEnabled = false, _assistServiceConnected = false, _assistEnabled = false, _assistBusy = false;
   bool _matchDetected = false, _autoPlayEnabled = false, _autoQueueEnabled = false;
   double _matchConfidence = 0, _autoPlayPower = 48;
   String _matchStatus = 'Waiting for 8 Ball Pool';
   String _autoPlayStatus = 'Disabled', _autoQueueStatus = 'Disabled';
   String _autoPlayMode = 'pro_fast';
+  String _liveDiagnosticStatus = 'Waiting for Accessibility service';
+  String _liveAssistLastError = '';
   String? _foregroundPackage, _error;
 
   @override
@@ -155,6 +157,9 @@ class _GameDetectionScreenState extends State<GameDetectionScreen> with WidgetsB
         _channel.invokeMethod<String>('getAutoPlayStatus'),
         _channel.invokeMethod<String>('getAutoQueueStatus'),
         _channel.invokeMethod<String>('getAutoPlayMode'),
+        _channel.invokeMethod<bool>('isLiveAssistServiceConnected'),
+        _channel.invokeMethod<String>('getLiveAssistDiagnosticStatus'),
+        _channel.invokeMethod<String>('getLiveAssistLastError'),
       ]);
       if (mounted) {
         setState(() {
@@ -169,6 +174,9 @@ class _GameDetectionScreenState extends State<GameDetectionScreen> with WidgetsB
           _autoPlayStatus = results[8] as String? ?? 'Disabled';
           _autoQueueStatus = results[9] as String? ?? 'Disabled';
           _autoPlayMode = results[10] as String? ?? 'pro_fast';
+          _assistServiceConnected = results[11] as bool? ?? false;
+          _liveDiagnosticStatus = results[12] as String? ?? 'Waiting for Accessibility service';
+          _liveAssistLastError = results[13] as String? ?? '';
         });
       }
     } catch (_) {
@@ -200,6 +208,7 @@ class _GameDetectionScreenState extends State<GameDetectionScreen> with WidgetsB
         _assistEnabled = value;
         _error = null;
       });
+      await _refreshAssistStatus();
     } on PlatformException catch (e) {
       if (mounted) setState(() => _error = e.message ?? 'Could not change Live Assist state.');
     } finally {
@@ -355,6 +364,31 @@ class _GameDetectionScreenState extends State<GameDetectionScreen> with WidgetsB
                       subtitle: Text(_assistBusy ? 'Updating…' :
                         (_assistEnabled ? 'Enabled — 8 Ball Pool only' : 'Disabled')),
                     ),
+                  const Divider(height: 20),
+                  Row(
+                    children: [
+                      Icon(_assistServiceConnected ? Icons.check_circle_rounded : Icons.warning_amber_rounded,
+                        color: _assistServiceConnected ? const Color(0xFF9BEA55) : Colors.orangeAccent, size: 18),
+                      const SizedBox(width: 8),
+                      Expanded(child: Text(
+                        _assistServiceConnected
+                          ? 'Live Assist service connected'
+                          : (_assistServiceEnabled ? 'Accessibility is enabled, but the service is not connected' : 'Accessibility service is not enabled'),
+                        style: const TextStyle(color: Colors.white70, fontSize: 12))),
+                    ],
+                  ),
+                  const SizedBox(height: 5),
+                  Text(_liveDiagnosticStatus,
+                    style: const TextStyle(color: Colors.white60, fontSize: 11, height: 1.35)),
+                  if (_liveAssistLastError.isNotEmpty) ...[
+                    const SizedBox(height: 5),
+                    Text(_liveAssistLastError,
+                      style: const TextStyle(color: Color(0xFFFF9B9B), fontSize: 11)),
+                  ],
+                  const SizedBox(height: 10),
+                  const Text(
+                    'The floating Snake Engine control panel appears over 8 Ball Pool or Carrom Pool only while this service is connected. Trajectory lines and Auto Play are for 8 Ball Pool; Auto Queue supports both games.',
+                    style: TextStyle(color: Colors.white60, fontSize: 11, height: 1.4)),
                   const Divider(height: 20),
                   Row(
                     children: [
