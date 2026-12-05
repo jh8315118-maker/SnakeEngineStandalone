@@ -281,6 +281,19 @@ if '"openLiveAssistSettings"' not in activity:
                             result.success(true)
                         }
                     }
+                    "getAutoPlayMode" -> result.success(
+                        getSharedPreferences("game_assist", Context.MODE_PRIVATE).getString("auto_play_mode", "pro_fast") ?: "pro_fast"
+                    )
+                    "setAutoPlayMode" -> {
+                        val value = call.argument<String>("value")
+                        if (value !in setOf("pro_fast", "pro_player", "fast_mode")) {
+                            result.error("INVALID_ARGUMENT", "Unsupported Auto Play mode", null)
+                        } else {
+                            getSharedPreferences("game_assist", Context.MODE_PRIVATE).edit()
+                                .putString("auto_play_mode", value).apply()
+                            result.success(true)
+                        }
+                    }
                     "getAutoPlayStatus" -> result.success(
                         getSharedPreferences("game_assist", Context.MODE_PRIVATE).getString("auto_play_status", "Disabled") ?: "Disabled"
                     )
