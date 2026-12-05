@@ -161,7 +161,9 @@ settings_navigation_updated = """onPressed: () async {
 if settings_navigation in home:
     home = home.replace(settings_navigation, settings_navigation_updated, 1)
 elif settings_navigation_updated not in home:
-    raise SystemExit("Could not safely wire the Settings return refresh")
+    positions = [m.start() for m in re.finditer(r"SettingsScreen", home)]
+    context = "\\n---\\n".join(home[max(0, p - 500):p + 500] for p in positions)
+    raise SystemExit("Could not safely wire the Settings return refresh. SettingsScreen contexts:\\n" + context)
 
 home = home.replace("Snake Engine Recovery", "Snake Engine")
 home = home.replace(
