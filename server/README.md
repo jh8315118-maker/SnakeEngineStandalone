@@ -29,3 +29,18 @@ This is the server-authoritative service for one-device activation. The admin we
 - `POST /v1/validate` with `{entitlement,installation_id}`
 
 Validity supports 1, 3, 7 days, other whole-day durations up to 3650, and 0 for no expiry. Apply rate limiting at the Cloudflare edge before production distribution. Admin access should be protected with Cloudflare Access/MFA in addition to the high-entropy token.
+
+## Deploy from GitHub Actions
+
+A manual deployment workflow is available at **Actions → Deploy licensing Worker → Run workflow**. Before running it, add these repository Actions secrets under **Settings → Secrets and variables → Actions**:
+
+- \`CLOUDFLARE_API_TOKEN\` — Cloudflare API token with Workers Scripts:Edit and D1:Edit permissions for the target account.
+- \`CLOUDFLARE_ACCOUNT_ID\` — the Cloudflare account ID.
+- \`CLOUDFLARE_D1_DATABASE_ID\` — the ID of the D1 database named \`snake-engine-licenses\`.
+- \`SNAKE_LICENSE_ADMIN_TOKEN\` — a long random administrator bearer token for the browser key console.
+- \`SNAKE_LICENSE_KEY_PEPPER\` — a separate long random secret used to HMAC activation keys and installation IDs.
+- \`SNAKE_LICENSE_ENTITLEMENT_SECRET\` — another separate long random secret used to sign activation entitlements.
+
+Do not commit these values or paste them into chat. The workflow validates and tests the Worker, applies \`schema.sql\` to the remote D1 database, deploys the Worker, and sets its three runtime secrets. After it succeeds, copy the \`workers.dev\` URL from the deploy output into the app's Licensing API URL field and the admin console's API URL field. Open \`/health\` on that URL to confirm the service responds.
+
+The deployment workflow does not create a Cloudflare account or database and cannot run until the required secrets have been added by an account owner.
