@@ -1,0 +1,51 @@
+package com.snake.engine.standalone
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.PointF
+import android.test.InstrumentationTestCase
+
+/** Regression test for the same bitmap vision code used by the live Accessibility service. */
+class LiveVisionSmokeTest : InstrumentationTestCase() {
+    fun testSyntheticPoolTableProducesMatchAndTrajectoryPaths() {
+        val bitmap = Bitmap.createBitmap(520, 312, Bitmap.Config.ARGB_8888)
+        try {
+            val canvas = Canvas(bitmap)
+            canvas.drawColor(Color.rgb(18, 22, 28))
+
+            val felt = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(22, 108, 61) }
+            canvas.drawRect(80f, 40f, 440f, 270f, felt)
+
+            val pocketPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(8, 10, 12) }
+            val pockets = listOf(
+                PointF(84f, 46f), PointF(260f, 46f), PointF(436f, 46f),
+                PointF(84f, 264f), PointF(260f, 264f), PointF(436f, 264f)
+            )
+            pockets.forEach { canvas.drawCircle(it.x, it.y, 8f, pocketPaint) }
+
+            val ballOutline = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(15, 18, 20) }
+            val cue = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+            val red = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(220, 42, 48) }
+            val blue = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(40, 100, 220) }
+            val balls = listOf(
+                Triple(180f, 150f, cue),
+                Triple(305f, 105f, red),
+                Triple(350f, 205f, blue)
+            )
+            balls.forEach { (x, y, paint) ->
+                canvas.drawCircle(x, y, 8f, ballOutline)
+                canvas.drawCircle(x, y, 7f, paint)
+            }
+
+            val result = GameAssistAccessibilityService.analyzeScreenshotForTest(bitmap)
+            assertTrue("Geometry-based match detection should recognize the table and balls", result[0] >= 1f)
+            assertTrue("The vision model should generate at least one trajectory path", result[1] >= 1f)
+            assertTrue("Cue and object balls should be detected", result[2] >= 3f)
+            assertTrue("Detection confidence should be non-zero", result[3] > 0.5f)
+        } finally {
+            bitmap.recycle()
+        }
+    }
+}
