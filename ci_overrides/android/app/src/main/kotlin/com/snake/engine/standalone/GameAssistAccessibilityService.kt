@@ -133,7 +133,7 @@ internal fun autoQueueTapPoint(bounds: Rect, width: Int, height: Int): PointF? {
     if (!Rect(0, 0, width, height).contains(bounds)) return null
     if (bounds.width() < maxOf(18, (width * 0.012f).toInt()) ||
         bounds.height() < maxOf(8, (height * 0.012f).toInt())) return null
-    if (bounds.width() > width * 0.28f || bounds.height() > height * 0.10f) return null
+    if (bounds.width() > width * 0.28f || bounds.height() > height * 0.18f) return null
     val x = bounds.exactCenterX()
     val y = bounds.exactCenterY()
     if (x < width * 0.12f || x > width * 0.88f ||
