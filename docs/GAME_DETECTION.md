@@ -24,21 +24,15 @@ Auto Play is separately enabled by the user. It selects a geometry-based clear p
 
 The shot selector does not reliably know solids/stripes ownership, called-shot requirements, ball-in-hand state, spin, throw, or all end-game rules. An apparently clear path is not proof of a legal or optimal shot. Keep Auto Play off until tested in a free/low-stakes practice setting.
 
-## Auto Queue (experimental)
-
-Auto Queue supports 8 Ball Pool and Carrom Pool. It uses visible Accessibility controls when available and on-device OCR as a fallback. It only considers explicit matchmaking/mode labels such as Find Match, Find Opponent, Quick Play, Join Table, and Carrom mode-entry labels. Generic standalone Play / Join labels and Play Again are intentionally ignored.
-
-Before tapping a candidate, it checks nearby visible text for currency, fees, purchase, or paid-entry wording. When such context is detected, it pauses instead of tapping. This is a conservative visual safeguard, not a guarantee against every paid-entry flow; game UI, language, and OCR changes can defeat it. Do not treat Auto Queue as safe for paid tables without device-specific verification.
-
 ## Permissions, privacy, and Android behavior
 
 - Usage Access is required for package-level background monitoring.
 - Android Accessibility permission is separately required for Live Assist screen capture and touch gestures.
-- The user must explicitly enable Live Assist, Auto Play, or Auto Queue in the app. Disabling them stops the corresponding analysis/automation behavior.
+- The user must explicitly enable Live Assist and, separately, Auto Play in the app. Disabling them stops the corresponding analysis/automation behavior.
 - Screen capture, OCR, visual analysis, trajectory calculation, and gesture decisions run locally on the device; this implementation does not send captured frames to a remote service.
 - Android 11 or later is required for the current full-display screenshot API path. On Android 14 or later, window capture is used for Live Assist when an active accessibility window can be resolved.
 - Android, OEM battery policies, protected game surfaces, device orientation, screen scaling, game UI updates, and OCR language can affect operation.
 
 ## Verification boundaries
 
-Flutter analysis and widget tests cover the app UI and channel contract. GitHub Actions also builds the Android native code, verifies the APK signature, installs the app into an Android emulator, and launches it. That emulator does not contain an authenticated 8 Ball Pool or Carrom Pool session and therefore cannot prove live-match detection accuracy, overlay placement, Auto Play turn recognition, shot correctness, Auto Queue text detection, or purchase-screen blocking. Those behaviors require physical-device tests with the supported games installed. Use the [Android device validation checklist](DEVICE_TEST_CHECKLIST.md) and record the game version, Android version, screen orientation, and exact screen when testing.
+Flutter analysis and widget tests cover the app UI and channel contract. GitHub Actions also builds the Android native code, verifies the APK signature, installs the app into an Android emulator, and launches it. That emulator does not contain an authenticated 8 Ball Pool or Carrom Pool session and therefore cannot prove live-match detection accuracy, overlay placement, Auto Play turn recognition, or shot correctness. Those behaviors require physical-device tests with the supported games installed. Use the [Android device validation checklist](DEVICE_TEST_CHECKLIST.md) and record the game version, Android version, screen orientation, and exact screen when testing.

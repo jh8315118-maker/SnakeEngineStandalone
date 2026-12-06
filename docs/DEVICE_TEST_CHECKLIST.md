@@ -1,6 +1,6 @@
 # Physical Android validation checklist
 
-The GitHub Actions emulator smoke test verifies app installation and launch only. It does not prove actual 8 Ball Pool / Carrom recognition, live trajectory accuracy, Auto Play, or Auto Queue. Run these checks on the target Android phone with the actual games installed.
+The GitHub Actions emulator smoke test verifies app installation and launch only. It does not prove actual 8 Ball Pool recognition, live trajectory accuracy, or Auto Play. Run these checks on the target Android phone with the actual games installed.
 
 ## Install and launch
 
@@ -65,19 +65,6 @@ Test this first in an unranked / low-stakes practice environment. Start with Aut
 - [ ] Test misses, blocked paths, ball-in-hand, break shots, solids/stripes, and end-game 8-ball situations. Record any incorrect target or unsafe release.
 
 **Important:** Auto Play is a clean-room aiming heuristic. It does not yet verify every game rule, group assignment, called-shot requirement, spin, or edge case. Do not use it in a match where an incorrect gesture would matter until these checks are satisfactory.
-
-## Auto Queue
-
-- [ ] Enable Auto Queue while the Live Assist Accessibility service is enabled.
-- [ ] In 8 Ball Pool, verify it detects a visible Find Match / Find Opponent / Quick Play / Join Table control.
-- [ ] In Carrom Pool, verify it detects the intended Auto Table Join / Quick Play / Join Table control.
-- [ ] Confirm it reacts only to the visible intended queue control and does not tap unrelated menus.
-- [ ] Display a paid-table or purchase screen with a visible coin/fee label near the queue control; confirm Auto Queue pauses instead of tapping.
-- [ ] Confirm it does not trigger a purchase, coin top-up, paid-table entry, or payment confirmation.
-- [ ] Confirm generic standalone Play / Join labels and Play Again controls are ignored.
-- [ ] Confirm it does not tap the same button repeatedly while the game is loading or matchmaking.
-- [ ] Disable Auto Queue and confirm tapping stops.
-- [ ] Test with different language settings and screen resolutions; record any button text not recognized by OCR.
 
 ## Settings, sharing, and offline practice
 
