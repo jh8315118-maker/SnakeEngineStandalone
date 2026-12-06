@@ -26,6 +26,8 @@ class _GameDetectionScreenState extends State<GameDetectionScreen> with WidgetsB
   String _autoPlayMode = 'pro_fast';
   String _liveDiagnosticStatus = 'Waiting for Accessibility service';
   String _liveAssistLastError = '';
+  String _frameDiagnostics = 'No analyzed frame yet';
+  String _recognizedText = 'No OCR text yet';
   String? _foregroundPackage, _error;
 
   @override
@@ -160,6 +162,8 @@ class _GameDetectionScreenState extends State<GameDetectionScreen> with WidgetsB
         _channel.invokeMethod<bool>('isLiveAssistServiceConnected'),
         _channel.invokeMethod<String>('getLiveAssistDiagnosticStatus'),
         _channel.invokeMethod<String>('getLiveAssistLastError'),
+        _channel.invokeMethod<String>('getLiveAssistFrameDiagnostics'),
+        _channel.invokeMethod<String>('getLiveAssistRecognizedText'),
       ]);
       if (mounted) {
         setState(() {
@@ -177,6 +181,8 @@ class _GameDetectionScreenState extends State<GameDetectionScreen> with WidgetsB
           _assistServiceConnected = results[11] as bool? ?? false;
           _liveDiagnosticStatus = results[12] as String? ?? 'Waiting for Accessibility service';
           _liveAssistLastError = results[13] as String? ?? '';
+          _frameDiagnostics = results[14] as String? ?? 'No analyzed frame yet';
+          _recognizedText = results[15] as String? ?? 'No OCR text yet';
         });
       }
     } catch (_) {
@@ -380,6 +386,11 @@ class _GameDetectionScreenState extends State<GameDetectionScreen> with WidgetsB
                   const SizedBox(height: 5),
                   Text(_liveDiagnosticStatus,
                     style: const TextStyle(color: Colors.white60, fontSize: 11, height: 1.35)),
+                  const SizedBox(height: 5),
+                  Text('Frame: $_frameDiagnostics',
+                    style: const TextStyle(color: Colors.white54, fontSize: 10, height: 1.35)),
+                  Text('OCR: $_recognizedText',
+                    style: const TextStyle(color: Colors.white54, fontSize: 10, height: 1.35)),
                   if (_liveAssistLastError.isNotEmpty) ...[
                     const SizedBox(height: 5),
                     Text(_liveAssistLastError,
