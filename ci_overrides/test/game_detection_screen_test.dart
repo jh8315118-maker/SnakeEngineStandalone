@@ -312,4 +312,37 @@ void main() {
     expect(enabled, isTrue);
   });
 
+  testWidgets('three Auto Play modes can be selected before Auto Play is enabled', (tester) async {
+    var selectedMode = 'pro_fast';
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+      switch (call.method) {
+        case 'hasUsageAccess': return false;
+        case 'isLiveAssistServiceEnabled': return true;
+        case 'isLiveAssistEnabled': return false;
+        case 'isAutoPlayEnabled': return false;
+        case 'getAutoPlayMode': return selectedMode;
+        case 'setAutoPlayMode':
+          selectedMode = (call.arguments as Map)['value'] as String;
+          return true;
+        default: return null;
+      }
+    });
+
+    await tester.pumpWidget(const MaterialApp(home: GameDetectionScreen()));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    expect(find.text('Auto Play mode'), findsOneWidget);
+    expect(find.text('Pro Fast'), findsOneWidget);
+    expect(find.text('Pro Player'), findsOneWidget);
+    expect(find.text('Fast Mode'), findsOneWidget);
+    final chip = find.widgetWithText(ChoiceChip, 'Pro Player');
+    await tester.ensureVisible(chip);
+    await tester.pumpAndSettle();
+    await tester.tap(chip);
+    await tester.pump();
+    expect(selectedMode, 'pro_player');
+  });
+
 }

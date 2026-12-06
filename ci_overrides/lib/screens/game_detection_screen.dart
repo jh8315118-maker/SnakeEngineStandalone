@@ -504,19 +504,19 @@ class _GameDetectionScreenState extends State<GameDetectionScreen> with WidgetsB
                       ? _autoQueueStatus
                       : 'Automatically taps a recognized Play / Quick Play button in the lobby'),
                   ),
-                  if (_autoPlayEnabled) ...[
-                    Padding(
-                      padding: const EdgeInsets.only(left: 16, right: 8, top: 6),
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        const Text('Auto Play mode'),
-                        const SizedBox(height: 8),
-                        Wrap(spacing: 8, runSpacing: 6, children: [
-                          ChoiceChip(label: const Text('Pro Fast'), selected: _autoPlayMode == 'pro_fast', onSelected: (_) => _setAutoPlayMode('pro_fast')),
-                          ChoiceChip(label: const Text('Pro Player'), selected: _autoPlayMode == 'pro_player', onSelected: (_) => _setAutoPlayMode('pro_player')),
-                          ChoiceChip(label: const Text('Fast Mode'), selected: _autoPlayMode == 'fast_mode', onSelected: (_) => _setAutoPlayMode('fast_mode')),
-                        ]),
+                  Padding(
+                    padding: const EdgeInsets.only(left: 16, right: 8, top: 6),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      const Text('Auto Play mode'),
+                      const SizedBox(height: 8),
+                      Wrap(spacing: 8, runSpacing: 6, children: [
+                        ChoiceChip(label: const Text('Pro Fast'), selected: _autoPlayMode == 'pro_fast', onSelected: (_) => _setAutoPlayMode('pro_fast')),
+                        ChoiceChip(label: const Text('Pro Player'), selected: _autoPlayMode == 'pro_player', onSelected: (_) => _setAutoPlayMode('pro_player')),
+                        ChoiceChip(label: const Text('Fast Mode'), selected: _autoPlayMode == 'fast_mode', onSelected: (_) => _setAutoPlayMode('fast_mode')),
                       ]),
-                    ),
+                    ]),
+                  ),
+                  if (_autoPlayEnabled) ...[
                     SwitchListTile(
                       contentPadding: const EdgeInsets.only(left: 16),
                       value: _failedBreakEnabled,
