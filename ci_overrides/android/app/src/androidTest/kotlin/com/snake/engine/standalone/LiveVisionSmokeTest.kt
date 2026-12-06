@@ -201,7 +201,7 @@ class LiveVisionSmokeTest {
             // Draw a visible guide after the table but before the cue ball so it
             // starts just outside the cue-ball edge, as the in-game guide does.
             val guide = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.CYAN
+                color = Color.WHITE
                 strokeWidth = 3f
                 style = Paint.Style.STROKE
             }

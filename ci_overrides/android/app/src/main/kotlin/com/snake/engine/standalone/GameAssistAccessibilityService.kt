@@ -1873,12 +1873,13 @@ class GameAssistAccessibilityService : AccessibilityService() {
                                 val high = max(Color.red(color), max(Color.green(color), Color.blue(color)))
                                 val low = min(Color.red(color), min(Color.green(color), Color.blue(color)))
                                 val white = high > 210 && high - low < 105
-                                val cyan = Color.blue(color) > 168 &&
-                                    Color.green(color) > 148 && Color.red(color) < 165
+                                // Do not classify blue/cyan pixels as an aim guide:
+                                // blue felt on the user's table screenshots meets that
+                                // color test across large parts of the playing surface.
                                 val luminance = Color.red(color) * .30f +
                                     Color.green(color) * .59f + Color.blue(color) * .11f
                                 val darkAimTrace = luminance < 100f && high - low < 110
-                                if (white || cyan || darkAimTrace) {
+                                if (white || darkAimTrace) {
                                     guidePixel = true
                                     break
                                 }
