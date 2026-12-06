@@ -453,7 +453,8 @@ class GameAssistAccessibilityService : AccessibilityService() {
                             bitmap, offsetX, offsetY, recognized,
                             prefs.getString("auto_play_mode", "pro_fast") ?: "pro_fast",
                             prefs.getString("power_bar_location", "left") ?: "left",
-                            prefs.getString("power_bar_orientation", "vertical") ?: "vertical"
+                            prefs.getString("power_bar_orientation", "vertical") ?: "vertical",
+                            prefs.getBoolean("line_auto_fix_enabled", true)
                         )
                     } else null
                     complete(frame, assistActive)
@@ -543,7 +544,16 @@ class GameAssistAccessibilityService : AccessibilityService() {
                     .putString("diagnostic_status", frame?.status ?: "No analysis frame returned")
                     .putLong("last_frame_at", System.currentTimeMillis())
                     .apply()
-                overlay?.show(frame?.paths ?: emptyList(), frame?.cue, frame?.status)
+                overlay?.show(
+                    frame?.paths ?: emptyList(),
+                    frame?.cue,
+                    frame?.status,
+                    frame?.pathColors ?: emptyList(),
+                    prefs.getInt("line_width", 100),
+                    prefs.getInt("line_opacity", 100),
+                    prefs.getBoolean("line_style_enabled", false),
+                    prefs.getBoolean("line_auto_fix_enabled", true)
+                )
                 refreshControlPanel()
                 triggerAutoPlay(frame)
                 schedule()
@@ -586,6 +596,17 @@ class GameAssistAccessibilityService : AccessibilityService() {
             aimAdjustAttempts = 0
             ballSettleGate.reset()
             recordAutomationStatus("auto_play_status", "Disabled")
+            return
+        }
+        val breakSettings = getSharedPreferences(PREFS, MODE_PRIVATE)
+        if (frame.failedBreakDetected && !breakSettings.getBoolean("failed_break_enabled", false)) {
+            aimAdjustAttempts = 0
+            recordAutomationStatus("auto_play_status", "Paused: failed break detected")
+            return
+        }
+        if (frame.illegalBreakDetected && !breakSettings.getBoolean("illegal_break_enabled", false)) {
+            aimAdjustAttempts = 0
+            recordAutomationStatus("auto_play_status", "Paused: illegal break detected")
             return
         }
         // Fail closed: an aim line can remain visible during an opponent turn.
@@ -736,7 +757,10 @@ class GameAssistAccessibilityService : AccessibilityService() {
         val cueDetected: Boolean = false,
         val liveHudConfirmed: Boolean = false,
         val powerControlDetected: Boolean = false,
-        val turnConfirmed: Boolean = false
+        val turnConfirmed: Boolean = false,
+        val pathColors: List<Int> = emptyList(),
+        val failedBreakDetected: Boolean = false,
+        val illegalBreakDetected: Boolean = false
     )
 
     private class AssistOverlay(context: android.content.Context) : View(context) {
@@ -763,10 +787,30 @@ class GameAssistAccessibilityService : AccessibilityService() {
             strokeCap = Paint.Cap.ROUND
         }
 
-        fun show(value: List<List<PointF>>, cuePoint: PointF?, status: String?) {
+        private var pathColors: List<Int> = emptyList()
+        private var lineWidthPercent = 100
+        private var lineOpacityPercent = 100
+        private var lineStyleEnabled = false
+        private var lineAutoFixEnabled = true
+
+        fun show(
+            value: List<List<PointF>>,
+            cuePoint: PointF?,
+            status: String?,
+            colors: List<Int> = emptyList(),
+            widthPercent: Int = 100,
+            opacityPercent: Int = 100,
+            styled: Boolean = false,
+            autoFix: Boolean = true
+        ) {
             paths = value
             cue = cuePoint
             caption = status
+            pathColors = colors
+            lineWidthPercent = widthPercent.coerceIn(20, 180)
+            lineOpacityPercent = opacityPercent.coerceIn(0, 100)
+            lineStyleEnabled = styled
+            lineAutoFixEnabled = autoFix
             invalidate()
         }
 
@@ -778,7 +822,24 @@ class GameAssistAccessibilityService : AccessibilityService() {
                     moveTo(points.first().x, points.first().y)
                     points.drop(1).forEach { lineTo(it.x, it.y) }
                 }
-                canvas.drawPath(path, if (index == 0) primary else secondary)
+                val paint = Paint(if (index == 0) primary else secondary).apply {
+                    color = pathColors.getOrNull(index) ?: if (index == 0) Color.WHITE else Color.CYAN
+                    alpha = lineOpacityPercent * 255 / 100
+                    strokeWidth = (if (index == 0) 3.5f else 2.8f) * density *
+                        (lineWidthPercent / 100f)
+                    pathEffect = if (lineStyleEnabled) {
+                        android.graphics.DashPathEffect(floatArrayOf(12f * density, 7f * density), 0f)
+                    } else null
+                }
+                val segmentLength = points.zipWithNext().sumOf {
+                    kotlin.math.hypot(
+                        (it.second.x - it.first.x).toDouble(),
+                        (it.second.y - it.first.y).toDouble()
+                    )
+                }
+                if (!lineAutoFixEnabled || segmentLength >= 14f * density) {
+                    canvas.drawPath(path, paint)
+                }
             }
             cue?.let { canvas.drawCircle(it.x, it.y, 9f * density, secondary) }
             caption?.let { value ->
@@ -796,6 +857,11 @@ class GameAssistAccessibilityService : AccessibilityService() {
     ) {
         val brightness get() = (red + green + blue) / 3.0
         val chroma get() = max(red, max(green, blue)) - min(red, min(green, blue))
+        val trajectoryColor: Int get() = Color.rgb(
+            red.toInt().coerceIn(0, 255),
+            green.toInt().coerceIn(0, 255),
+            blue.toInt().coerceIn(0, 255)
+        )
     }
 
     private object Vision {
@@ -808,7 +874,8 @@ class GameAssistAccessibilityService : AccessibilityService() {
             screenText: List<ScreenText>,
             autoPlayMode: String,
             powerBarLocation: String,
-            powerBarOrientation: String
+            powerBarOrientation: String,
+            lineAutoFixEnabled: Boolean = true
         ): Frame {
             val scale = min(1.0, 520.0 / source.width).toFloat()
             val bmp = if (scale < 0.999f) Bitmap.createScaledBitmap(
@@ -854,7 +921,7 @@ class GameAssistAccessibilityService : AccessibilityService() {
                     val i = y * w + x
                     if (felt[i].toInt() == 0 && ballPixel(px[i])) mask[i] = 1
                 }
-                val blobs = findBlobs(mask, px, w, h, left, top, right, bottom, tw)
+                val blobs = findBlobs(mask, px, w, h, left, top, right, bottom, tw, lineAutoFixEnabled)
                 val cue = blobs.filter { it.brightness > 145 && it.chroma < 115 }
                     .maxByOrNull { it.brightness - it.chroma * .55 }
                 val objects = if (cue == null) emptyList() else blobs.filter { it !== cue }
@@ -949,6 +1016,39 @@ class GameAssistAccessibilityService : AccessibilityService() {
                     livePaths.isNotEmpty() -> livePaths
                     else -> recommendedShot
                 }
+                // The cue path is white; the object-ball segment is painted with
+                // the target ball's sampled RGB so predictions track ball colours.
+                val pathColors = mutableListOf<Int>()
+                if (livePaths.isNotEmpty()) {
+                    pathColors.add(Color.WHITE)
+                    if (livePaths.size > 1) pathColors.add(Color.LTGRAY)
+                    if (livePaths.size > 2) {
+                        val targetCenter = livePaths.last().first()
+                        val target = objects.minByOrNull {
+                            val dx = it.x - targetCenter.x
+                            val dy = it.y - targetCenter.y
+                            dx * dx + dy * dy
+                        }
+                        pathColors.add(target?.trajectoryColor ?: Color.YELLOW)
+                    }
+                }
+                if (recommendedShot.isNotEmpty()) {
+                    pathColors.add(Color.CYAN)
+                    val targetCenter = recommendedShot.getOrNull(1)?.firstOrNull()
+                    val target = targetCenter?.let { point ->
+                        objects.minByOrNull {
+                            val dx = it.x - point.x
+                            val dy = it.y - point.y
+                            dx * dx + dy * dy
+                        }
+                    }
+                    pathColors.add(target?.trajectoryColor ?: Color.GREEN)
+                }
+                val warningText = scaledText.joinToString(" ") { it.text.lowercase(Locale.US) }
+                val failedBreakDetected = warningText.contains("failed break") ||
+                    warningText.contains("break failed")
+                val illegalBreakDetected = warningText.contains("illegal break") ||
+                    warningText.contains("illegal shot")
 
                 val status = when {
                     !cueFound -> "Pool table found · cue ball not identified"
@@ -1001,7 +1101,10 @@ class GameAssistAccessibilityService : AccessibilityService() {
                     cueDetected = cueFound,
                     liveHudConfirmed = liveHudConfirmed,
                     powerControlDetected = powerBarStart != null && powerBarEnd != null,
-                    turnConfirmed = playerTurnConfirmed
+                    turnConfirmed = playerTurnConfirmed,
+                    pathColors = pathColors,
+                    failedBreakDetected = failedBreakDetected,
+                    illegalBreakDetected = illegalBreakDetected
                 )
             } finally {
                 if (bmp !== source) bmp.recycle()
@@ -1274,7 +1377,7 @@ class GameAssistAccessibilityService : AccessibilityService() {
 
         private fun findBlobs(
             mask: ByteArray, pixels: IntArray, w: Int, h: Int,
-            l: Int, t: Int, r: Int, b: Int, tableWidth: Int
+            l: Int, t: Int, r: Int, b: Int, tableWidth: Int, autoFix: Boolean
         ): List<Blob> {
             val seen = ByteArray(mask.size)
             val queue = IntArray(mask.size)
@@ -1310,8 +1413,13 @@ class GameAssistAccessibilityService : AccessibilityService() {
                 val bw = right - left + 1; val bh = bottom - top + 1
                 val aspect = bw.toFloat() / bh
                 val fill = count.toFloat() / (bw * bh)
+                val roundness = count / (Math.PI * (bw.toFloat() * bh.toFloat() / 4.0))
+                val minFill = if (autoFix) .27f else .20f
+                val minRoundness = if (autoFix) .28 else .21
+                val maxAspect = if (autoFix) 1.42f else 1.58f
                 if (bw.toFloat() in minSize..maxSize && bh.toFloat() in minSize..maxSize &&
-                    aspect in .62f..1.62f && count >= 12 && fill >= .16f) {
+                    aspect in (1f / maxAspect)..maxAspect && count >= 12 &&
+                    fill >= minFill && roundness >= minRoundness && roundness <= 1.55) {
                     output.add(Blob((left + right) / 2f, (top + bottom) / 2f,
                         max(bw, bh) / 2f, red / count, green / count, blue / count))
                 }
