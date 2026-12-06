@@ -173,6 +173,7 @@ class LiveVisionSmokeTest {
             assertTrue("Different object balls should retain distinct line colors", result[6] >= 3f)
             assertTrue("Cue, colored balls, and the black 8-ball should be detected", result[2] >= 4f)
             assertTrue("Detection confidence should be non-zero", result[3] > 0.5f)
+            assertEquals("White ball highlights alone must not be treated as a live aim guide", 0f, result[4], 0f)
         } finally {
             bitmap.recycle()
         }
