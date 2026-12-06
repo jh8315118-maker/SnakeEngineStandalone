@@ -19,10 +19,10 @@ class _GameDetectionScreenState extends State<GameDetectionScreen> with WidgetsB
   bool _hasAccess = false, _loading = true, _busy = false;
   bool _monitoring = false, _monitorEnabled = true, _monitorActionBusy = false;
   bool _assistServiceEnabled = false, _assistServiceConnected = false, _assistEnabled = false, _assistBusy = false;
-  bool _matchDetected = false, _autoPlayEnabled = false, _autoQueueEnabled = false;
+  bool _matchDetected = false, _autoPlayEnabled = false;
   double _matchConfidence = 0, _autoPlayPower = 48;
   String _matchStatus = 'Waiting for 8 Ball Pool';
-  String _autoPlayStatus = 'Disabled', _autoQueueStatus = 'Disabled';
+  String _autoPlayStatus = 'Disabled';
   String _autoPlayMode = 'pro_fast';
   String _powerBarLocation = 'left';
   String _powerBarOrientation = 'vertical';
@@ -156,10 +156,8 @@ class _GameDetectionScreenState extends State<GameDetectionScreen> with WidgetsB
         _channel.invokeMethod<String>('getLiveMatchStatus'),
         _channel.invokeMethod<double>('getLiveMatchConfidence'),
         _channel.invokeMethod<bool>('isAutoPlayEnabled'),
-        _channel.invokeMethod<bool>('isAutoQueueEnabled'),
         _channel.invokeMethod<int>('getAutoPlayPower'),
         _channel.invokeMethod<String>('getAutoPlayStatus'),
-        _channel.invokeMethod<String>('getAutoQueueStatus'),
         _channel.invokeMethod<String>('getAutoPlayMode'),
         _channel.invokeMethod<bool>('isLiveAssistServiceConnected'),
         _channel.invokeMethod<String>('getLiveAssistDiagnosticStatus'),
@@ -177,18 +175,16 @@ class _GameDetectionScreenState extends State<GameDetectionScreen> with WidgetsB
           _matchStatus = results[3] as String? ?? 'Waiting for 8 Ball Pool';
           _matchConfidence = results[4] as double? ?? 0;
           _autoPlayEnabled = results[5] as bool? ?? false;
-          _autoQueueEnabled = results[6] as bool? ?? false;
-          _autoPlayPower = (results[7] as int? ?? 48).toDouble();
-          _autoPlayStatus = results[8] as String? ?? 'Disabled';
-          _autoQueueStatus = results[9] as String? ?? 'Disabled';
-          _autoPlayMode = results[10] as String? ?? 'pro_fast';
-          _assistServiceConnected = results[11] as bool? ?? false;
-          _liveDiagnosticStatus = results[12] as String? ?? 'Waiting for Accessibility service';
-          _liveAssistLastError = results[13] as String? ?? '';
-          _frameDiagnostics = results[14] as String? ?? 'No analyzed frame yet';
-          _recognizedText = results[15] as String? ?? 'No OCR text yet';
-          _powerBarLocation = results[16] as String? ?? 'left';
-          _powerBarOrientation = results[17] as String? ?? 'vertical';
+          _autoPlayPower = (results[6] as int? ?? 48).toDouble();
+          _autoPlayStatus = results[7] as String? ?? 'Disabled';
+          _autoPlayMode = results[8] as String? ?? 'pro_fast';
+          _assistServiceConnected = results[9] as bool? ?? false;
+          _liveDiagnosticStatus = results[10] as String? ?? 'Waiting for Accessibility service';
+          _liveAssistLastError = results[11] as String? ?? '';
+          _frameDiagnostics = results[12] as String? ?? 'No analyzed frame yet';
+          _recognizedText = results[13] as String? ?? 'No OCR text yet';
+          _powerBarLocation = results[14] as String? ?? 'left';
+          _powerBarOrientation = results[15] as String? ?? 'vertical';
         });
       }
     } catch (_) {
@@ -239,19 +235,6 @@ class _GameDetectionScreenState extends State<GameDetectionScreen> with WidgetsB
       await _refreshAssistStatus();
     } on PlatformException catch (e) {
       if (mounted) setState(() => _error = e.message ?? 'Could not change Auto Play.');
-    }
-  }
-
-  Future<void> _setAutoQueueEnabled(bool value) async {
-    if (!_assistServiceEnabled) {
-      await _openAssistAccessibilitySettings();
-      return;
-    }
-    try {
-      await _channel.invokeMethod<bool>('setAutoQueueEnabled', {'value': value});
-      await _refreshAssistStatus();
-    } on PlatformException catch (e) {
-      if (mounted) setState(() => _error = e.message ?? 'Could not change Auto Queue.');
     }
   }
 
@@ -422,7 +405,7 @@ class _GameDetectionScreenState extends State<GameDetectionScreen> with WidgetsB
                   ],
                   const SizedBox(height: 10),
                   const Text(
-                    'The floating Snake Engine control panel appears over 8 Ball Pool or Carrom Pool only while this service is connected. Trajectory lines and Auto Play are for 8 Ball Pool; Auto Queue supports both games.',
+                    'The floating Snake Engine control panel appears while 8 Ball Pool is active. Trajectory lines and Auto Play are designed for 8 Ball Pool.',
                     style: TextStyle(color: Colors.white60, fontSize: 11, height: 1.4)),
                   const Divider(height: 20),
                   Row(
@@ -508,22 +491,14 @@ class _GameDetectionScreenState extends State<GameDetectionScreen> with WidgetsB
                       onChanged: _setAutoPlayPower,
                     ),
                   ],
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    value: _autoQueueEnabled,
-                    onChanged: _setAutoQueueEnabled,
-                    title: const Text('Auto Queue'),
-                    subtitle: Text(_autoQueueEnabled
-                      ? _autoQueueStatus
-                      : 'Selects recognized Find Match, Find Opponent, Quick Play, or Join Table controls in 8 Ball Pool or Carrom Pool'),
-                  ),
+
                 ],
               ),
             ),
           ),
           const SizedBox(height: 12),
           const Text(
-            'Auto Play steers the visible cue toward a geometry-based clear pocket path, then releases at the selected power. It cannot yet verify solids/stripes ownership, called-shot rules, spin, or every game-specific edge case. Auto Queue ignores generic Play/Join labels and pauses when nearby screen text suggests coins, entry fees, cash, or a purchase. This visual safeguard is conservative but not a guarantee; verify every queue action on your device.',
+            'Auto Play steers the visible cue toward a geometry-based clear pocket path, then releases at the selected power. It cannot yet verify solids/stripes ownership, called-shot rules, spin, or every game-specific edge case. ',
             style: TextStyle(color: Colors.white60, fontSize: 12, height: 1.45)),
         ],
       ),

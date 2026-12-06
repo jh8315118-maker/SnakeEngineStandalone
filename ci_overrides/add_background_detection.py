@@ -365,22 +365,6 @@ if '"openLiveAssistSettings"' not in activity:
                     "getAutoPlayStatus" -> result.success(
                         getSharedPreferences("game_assist", Context.MODE_PRIVATE).getString("auto_play_status", "Disabled") ?: "Disabled"
                     )
-                    "isAutoQueueEnabled" -> result.success(
-                        getSharedPreferences("game_assist", Context.MODE_PRIVATE).getBoolean("auto_queue_enabled", false)
-                    )
-                    "setAutoQueueEnabled" -> {
-                        val value = call.argument<Boolean>("value")
-                        if (value == null) result.error("INVALID_ARGUMENT", "value must be a boolean", null)
-                        else {
-                            getSharedPreferences("game_assist", Context.MODE_PRIVATE).edit()
-                                .putBoolean("auto_queue_enabled", value).apply()
-                            GameAssistAccessibilityService.instance?.refreshSettings()
-                            result.success(true)
-                        }
-                    }
-                    "getAutoQueueStatus" -> result.success(
-                        getSharedPreferences("game_assist", Context.MODE_PRIVATE).getString("auto_queue_status", "Disabled") ?: "Disabled"
-                    )
 '''
     activity = activity.replace(marker, operations + marker, 1)
 
@@ -429,7 +413,7 @@ values_dir = project / "android/app/src/main/res/values"
 values_dir.mkdir(parents=True, exist_ok=True)
 strings_path = values_dir / "strings.xml"
 strings = strings_path.read_text() if strings_path.exists() else '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n</resources>\n'
-description = '''    <string name="live_assist_accessibility_description">When enabled, Snake Engine analyzes the visible 8 Ball Pool screen locally to estimate the table, cue, balls, and shot paths. When you separately enable Auto Play or Auto Queue, it can send touch gestures to adjust aim, release a shot, or select a recognized matchmaking control. You can turn these features off in Snake Engine at any time.</string>\n'''
+description = '''    <string name="live_assist_accessibility_description">When enabled, Snake Engine analyzes the visible 8 Ball Pool screen locally to estimate the table, cue, balls, and shot paths. When you separately enable Auto Play, it can send touch gestures to adjust aim and release a shot. You can turn these features off in Snake Engine at any time.</string>\n'''
 if "name=\"live_assist_accessibility_description\"" in strings:
     strings = re.sub(
         r'<string name="live_assist_accessibility_description">.*?</string>',
