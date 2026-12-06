@@ -1432,16 +1432,16 @@ class GameAssistAccessibilityService : AccessibilityService() {
             if (xEnd <= xStart || yEnd - yStart < 24) return null
             var bestScore = 0
             var bestX = -1
-            var bestTop = 0
-            var bestBottom = 0
+            var bestBarTop = 0
+            var bestBarBottom = 0
             for (x in xStart..xEnd) {
                 var run = 0
                 var hits = 0
                 var gap = 0
                 var bestRun = 0
                 var runTop = 0
-                var bestTop = 0
-                var bestBottom = 0
+                var runBestTop = 0
+                var runBestBottom = 0
                 for (y in yStart..yEnd) {
                     val warm = isWarmPowerBarPixel(px[y * w + x]) ||
                         isWarmPowerBarPixel(px[y * w + x - 1]) ||
@@ -1453,8 +1453,8 @@ class GameAssistAccessibilityService : AccessibilityService() {
                         gap = 0
                         if (run > bestRun) {
                             bestRun = run
-                            bestTop = runTop
-                            bestBottom = y
+                            runBestTop = runTop
+                            runBestBottom = y
                         }
                     } else if (run > 0 && gap == 0) {
                         gap = 1
@@ -1467,12 +1467,12 @@ class GameAssistAccessibilityService : AccessibilityService() {
                 if (bestRun >= 24 && hits >= 28 && score > bestScore) {
                     bestScore = score
                     bestX = x
-                    bestTop = bestTop
-                    bestBottom = bestBottom
+                    bestBarTop = runBestTop
+                    bestBarBottom = runBestBottom
                 }
             }
             return if (bestX >= 0) {
-                PowerBarGeometry(PointF(bestX.toFloat(), bestTop.toFloat()), PointF(bestX.toFloat(), bestBottom.toFloat()))
+                PowerBarGeometry(PointF(bestX.toFloat(), bestBarTop.toFloat()), PointF(bestX.toFloat(), bestBarBottom.toFloat()))
             } else null
         }
 
@@ -1487,16 +1487,16 @@ class GameAssistAccessibilityService : AccessibilityService() {
             if (xEnd - xStart < 24 || yEnd <= yStart) return null
             var bestScore = 0
             var bestY = -1
-            var bestLeft = 0
-            var bestRight = 0
+            var bestBarLeft = 0
+            var bestBarRight = 0
             for (y in yStart..yEnd) {
                 var run = 0
                 var hits = 0
                 var gap = 0
                 var bestRun = 0
                 var runLeft = 0
-                var bestLeft = 0
-                var bestRight = 0
+                var runBestLeft = 0
+                var runBestRight = 0
                 for (x in xStart..xEnd) {
                     val warm = isWarmPowerBarPixel(px[y * w + x]) ||
                         isWarmPowerBarPixel(px[(y - 1) * w + x]) ||
@@ -1508,8 +1508,8 @@ class GameAssistAccessibilityService : AccessibilityService() {
                         gap = 0
                         if (run > bestRun) {
                             bestRun = run
-                            bestLeft = runLeft
-                            bestRight = x
+                            runBestLeft = runLeft
+                            runBestRight = x
                         }
                     } else if (run > 0 && gap == 0) {
                         gap = 1
@@ -1522,12 +1522,12 @@ class GameAssistAccessibilityService : AccessibilityService() {
                 if (bestRun >= 24 && hits >= 28 && score > bestScore) {
                     bestScore = score
                     bestY = y
-                    bestLeft = bestLeft
-                    bestRight = bestRight
+                    bestBarLeft = runBestLeft
+                    bestBarRight = runBestRight
                 }
             }
             return if (bestY >= 0) {
-                PowerBarGeometry(PointF(bestLeft.toFloat(), bestY.toFloat()), PointF(bestRight.toFloat(), bestY.toFloat()))
+                PowerBarGeometry(PointF(bestBarLeft.toFloat(), bestY.toFloat()), PointF(bestBarRight.toFloat(), bestY.toFloat()))
             } else null
         }
 
