@@ -168,7 +168,9 @@ class LiveVisionSmokeTest {
 
             val result = GameAssistAccessibilityService.analyzeScreenshotForTest(bitmap)
             assertTrue("Geometry-based match detection should recognize the table and balls", result[0] >= 1f)
-            assertTrue("The vision model should generate at least one trajectory path", result[1] >= 1f)
+            assertTrue("Each detected object ball should have a projected pocket route", result[1] >= 3f)
+            assertTrue("Every rendered route should have a corresponding color", result[5] == 1f)
+            assertTrue("Different object balls should retain distinct line colors", result[6] >= 3f)
             assertTrue("Cue, colored balls, and the black 8-ball should be detected", result[2] >= 4f)
             assertTrue("Detection confidence should be non-zero", result[3] > 0.5f)
         } finally {

@@ -1640,7 +1640,9 @@ class GameAssistAccessibilityService : AccessibilityService() {
                 frame.paths.size.toFloat(),
                 frame.ballCount.toFloat(),
                 frame.confidence,
-                if (frame.hasAimGuide) 1f else 0f
+                if (frame.hasAimGuide) 1f else 0f,
+                if (frame.pathColors.size == frame.paths.size) 1f else 0f,
+                frame.pathColors.distinct().size.toFloat()
             )
         }
     }
