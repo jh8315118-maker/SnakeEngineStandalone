@@ -25,9 +25,9 @@ class LiveVisionSmokeTest {
 
     @Test
     fun floatingPanelDistinguishesTapsFromIntentionalDragsUsingPixelTouchSlop() {
-        assertFalse(exceedsPanelTouchSlop(dxPx = 5f, dyPx = 7f, touchSlopPx = 12f))
-        assertTrue(exceedsPanelTouchSlop(dxPx = 14f, dyPx = 2f, touchSlopPx = 12f))
-        assertTrue(exceedsPanelTouchSlop(dxPx = 1f, dyPx = -15f, touchSlopPx = 12f))
+        assertFalse(exceedsPanelTouchSlop(dx = 5f, dy = 7f, slop = 12f))
+        assertTrue(exceedsPanelTouchSlop(dx = 14f, dy = 2f, slop = 12f))
+        assertTrue(exceedsPanelTouchSlop(dx = 1f, dy = -15f, slop = 12f))
     }
 
     @Test
