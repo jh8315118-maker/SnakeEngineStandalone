@@ -24,6 +24,23 @@ class LiveVisionSmokeTest {
     }
 
     @Test
+    fun woodenCueStickConfirmsVisualTurnOnlyWhenOpponentHudIsAbsent() {
+        val width = 260
+        val height = 100
+        val pixels = IntArray(width * height) { Color.rgb(22, 108, 61) }
+        val wood = Color.rgb(197, 142, 90)
+        for (x in 70..176) for (y in 47..53) {
+            pixels[y * width + x] = wood
+        }
+        val cue = PointF(180f, 50f)
+        val aim = PointF(1f, 0f)
+        assertTrue(hasWoodCueStickTrace(pixels, width, height, cue, 5f, aim))
+        assertFalse(isOpponentTurnConfirmed(listOf("Your turn")))
+        assertTrue(isOpponentTurnConfirmed(listOf("Opponent's", "Turn")))
+        assertFalse(isOpponentTurnConfirmed(listOf("Thunder Ninja", "Mason")))
+    }
+
+    @Test
     fun floatingPanelDistinguishesTapsFromIntentionalDragsUsingPixelTouchSlop() {
         assertFalse(exceedsPanelTouchSlop(dx = 5f, dy = 7f, slop = 12f))
         assertTrue(exceedsPanelTouchSlop(dx = 14f, dy = 2f, slop = 12f))

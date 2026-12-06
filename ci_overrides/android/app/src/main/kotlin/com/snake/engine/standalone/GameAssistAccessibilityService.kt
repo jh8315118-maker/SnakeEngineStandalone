@@ -38,6 +38,82 @@ import kotlin.math.sqrt
 internal fun exceedsPanelTouchSlop(dx: Float, dy: Float, slop: Float): Boolean =
     kotlin.math.hypot(dx.toDouble(), dy.toDouble()) > slop.toDouble()
 
+/** Detects a long wooden cue shaft behind the cue ball, opposite the detected aim ray. */
+internal fun hasWoodCueStickTrace(
+    pixels: IntArray,
+    width: Int,
+    height: Int,
+    cue: PointF,
+    cueRadius: Float,
+    aimDirection: PointF
+): Boolean {
+    if (width < 1 || height < 1 || pixels.size < width * height) return false
+    val step = maxOf(1f, cueRadius * 0.30f)
+    val start = cueRadius * 1.7f
+    val end = minOf(width * 0.42f, height * 0.72f)
+    var run = 0
+    var bestRun = 0
+    var hits = 0
+    var gap = 0
+    var distance = start
+    while (distance <= end) {
+        val x = (cue.x - aimDirection.x * distance).toInt()
+        val y = (cue.y - aimDirection.y * distance).toInt()
+        if (x !in 1 until width - 1 || y !in 1 until height - 1) break
+        var wood = false
+        for (oy in -1..1) {
+            for (ox in -1..1) {
+                val color = pixels[(y + oy) * width + x + ox]
+                val red = Color.red(color)
+                val green = Color.green(color)
+                val blue = Color.blue(color)
+                if (red >= 82 && green >= 42 && blue >= 12 &&
+                    red > green * 1.12f && green > blue * 1.12f &&
+                    red - green in 12..125) {
+                    wood = true
+                    break
+                }
+            }
+            if (wood) break
+        }
+        if (wood) {
+            hits++
+            run++
+            gap = 0
+            bestRun = maxOf(bestRun, run)
+        } else if (run > 0 && gap == 0) {
+            gap = 1
+        } else {
+            bestRun = maxOf(bestRun, run)
+            run = 0
+            gap = 0
+        }
+        distance += step
+    }
+    bestRun = maxOf(bestRun, run)
+    return hits >= 24 && bestRun >= 18
+}
+
+/** Explicit opponent-turn text always overrides visual cue-stick evidence. */
+internal fun isOpponentTurnConfirmed(texts: List<String>): Boolean {
+    val labels = texts.map {
+        it.lowercase(Locale.US)
+            .replace(Regex("[^a-z0-9 ]"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+    }.filter { it.isNotBlank() }
+    val phrases = listOf(
+        "opponent turn", "opponents turn", "opponent s turn",
+        "opponent shot", "opponents shot", "opponent s shot",
+        "opponent move", "opponents move", "opponent s move",
+        "waiting for opponent"
+    )
+    return labels.any { label -> phrases.any { label.contains(it) } } ||
+        labels.zipWithNext().any { (first, second) ->
+            phrases.any { ("$first $second").contains(it) }
+        }
+}
+
 /** Exact, visible lobby labels that Auto Queue is allowed to tap. */
 internal fun isAutoQueueButtonLabel(text: String): Boolean {
     val normalized = text.lowercase(Locale.US)
@@ -1156,10 +1232,11 @@ class GameAssistAccessibilityService : AccessibilityService() {
                     val label = item.text.lowercase(Locale.US)
                     stateWords.any { label.contains(it) }
                 }
-                // Do not infer turn ownership from table visibility or an aim guide.
-                // Auto Play remains idle unless the visible HUD explicitly says it is
-                // this player's turn. OCR misses therefore fail safely instead of firing.
-                val playerTurnConfirmed = isPlayerTurnConfirmed(scaledText.map { it.text })
+                // OCR is the strongest turn signal when available. Some 8 Ball Pool
+                // layouts show only player names and scores; in that case a live aim ray
+                // plus a wooden cue shaft behind the cue ball is a second visual signal.
+                val ocrPlayerTurnConfirmed = isPlayerTurnConfirmed(scaledText.map { it.text })
+                val opponentTurnConfirmed = isOpponentTurnConfirmed(scaledText.map { it.text })
                 // The live 8 Ball Pool table presents a vertical power bar on the
                 // left and an aiming wheel on the right. These controls distinguish
                 // the interactive table from a static table preview when OCR cannot
@@ -1187,6 +1264,10 @@ class GameAssistAccessibilityService : AccessibilityService() {
                 ).coerceIn(0f, 1f)
 
                 val direction = if (cue != null) aimDirection(px, w, h, table, cue, blobs) else null
+                val cueStickConfirmed = cue != null && direction != null &&
+                    hasWoodCueStickTrace(px, w, h, PointF(cue.x, cue.y), cue.radius, direction)
+                val playerTurnConfirmed = ocrPlayerTurnConfirmed ||
+                    (cueStickConfirmed && !opponentTurnConfirmed)
                 val recommendedShot = if (cue != null && objects.isNotEmpty()) bestShot(cue, objects, table, autoPlayMode) else emptyList()
                 val recommendedDirection = recommendedShot.firstOrNull()?.takeIf { it.size >= 2 }?.let { points ->
                     val dx = points[1].x - points[0].x
