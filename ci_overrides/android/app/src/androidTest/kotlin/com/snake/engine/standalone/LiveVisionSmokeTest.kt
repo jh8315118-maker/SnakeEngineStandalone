@@ -53,6 +53,9 @@ class LiveVisionSmokeTest {
         assertEquals("join table", normalizeQueueLabel("JOIN   TABLE"))
 
         assertTrue(isExplicitQueueLabel("find opponent", false))
+        assertTrue(isExplicitQueueLabel("play 1 on 1", false))
+        assertTrue(isExplicitQueueLabel("play 1v1", false))
+        assertFalse(isExplicitQueueLabel("play 1 on 1", true))
         assertTrue(isExplicitQueueLabel("quick play", false))
         assertTrue(isExplicitQueueLabel("play carrom", true))
         assertFalse(isExplicitQueueLabel("play", false))
@@ -77,6 +80,62 @@ class LiveVisionSmokeTest {
         assertTrue(isBallCandidatePixel(Color.rgb(220, 42, 48)))
         assertTrue(isBallCandidatePixel(Color.rgb(40, 100, 220)))
         assertTrue(isBallCandidatePixel(Color.WHITE))
+    }
+
+
+    @Test
+    fun autoPlayTurnGateHandlesSplitOcrAndOpponentTurnOverrides() {
+        assertTrue(isPlayerTurnConfirmed(listOf("Your", "Turn!")))
+        assertTrue(isPlayerTurnConfirmed(listOf("YOUR SHOT")))
+        assertFalse(isPlayerTurnConfirmed(listOf("Opponent's", "Turn")))
+        assertFalse(isPlayerTurnConfirmed(listOf("Your Turn", "Opponent Turn")))
+        assertFalse(isPlayerTurnConfirmed(listOf("Waiting", "for opponent")))
+    }
+
+    @Test
+    fun syntheticAimGuideProducesALiveAimPrediction() {
+        val bitmap = Bitmap.createBitmap(520, 312, Bitmap.Config.ARGB_8888)
+        try {
+            val canvas = Canvas(bitmap)
+            canvas.drawColor(Color.rgb(18, 22, 28))
+            val felt = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(22, 108, 61) }
+            canvas.drawRect(80f, 40f, 440f, 270f, felt)
+            val pocketPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(8, 10, 12) }
+            listOf(
+                PointF(84f, 46f), PointF(260f, 46f), PointF(436f, 46f),
+                PointF(84f, 264f), PointF(260f, 264f), PointF(436f, 264f)
+            ).forEach { canvas.drawCircle(it.x, it.y, 8f, pocketPaint) }
+
+            // Draw a visible guide after the table but before the cue ball so it
+            // starts just outside the cue-ball edge, as the in-game guide does.
+            val guide = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.CYAN
+                strokeWidth = 3f
+                style = Paint.Style.STROKE
+            }
+            canvas.drawLine(190f, 146f, 265f, 121f, guide)
+
+            val outline = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(15, 18, 20) }
+            val cue = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+            val red = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(220, 42, 48) }
+            val blue = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(40, 100, 220) }
+            val black = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(34, 35, 36) }
+            listOf(
+                Triple(180f, 150f, cue),
+                Triple(305f, 105f, red),
+                Triple(350f, 205f, blue),
+                Triple(390f, 150f, black)
+            ).forEach { (x, y, paint) ->
+                canvas.drawCircle(x, y, 8f, outline)
+                canvas.drawCircle(x, y, 7f, paint)
+            }
+
+            val result = GameAssistAccessibilityService.analyzeScreenshotForTest(bitmap)
+            assertTrue("The frame should still be recognized as a table", result[0] >= 1f)
+            assertTrue("A real guide ray should be detected separately from the recommended path", result[4] >= 1f)
+        } finally {
+            bitmap.recycle()
+        }
     }
 
     @Test
