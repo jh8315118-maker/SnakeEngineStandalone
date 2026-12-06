@@ -35,7 +35,7 @@ import kotlin.math.min
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-internal fun assistPanelActionForY(yDp: Float): String? =
+internal fun exceedsPanelTouchSlop(dx: Float, dy: Float, slop: Float): Boolean =\n    kotlin.math.hypot(dx.toDouble(), dy.toDouble()) > slop.toDouble()\n\ninternal fun assistPanelActionForY(yDp: Float): String? =
     when (yDp.toInt()) {
         in 56..84 -> "trajectory"
         in 85..121 -> "auto_play"
@@ -266,6 +266,44 @@ class GameAssistAccessibilityService : AccessibilityService() {
             handler.removeCallbacks(poll)
             if (enabled() && foregroundPackage == gamePackage) handler.post(poll) else clearOverlay()
         }
+    }
+
+    private fun ensureOverlay() {
+        if (overlay != null) return
+        val wm = getSystemService(WINDOW_SERVICE) as WindowManager
+        val view = AssistOverlay(this)
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        )
+        try {
+            wm.addView(view, params)
+            overlay = view
+        } catch (_: RuntimeException) {
+            overlay = null
+            recordAutomationStatus("live_assist_error", "Android did not allow the trajectory overlay")
+        }
+    }
+
+    private fun recordAutomationStatus(key: String, value: String) {
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+            .putString(key, value)
+            .putLong("last_status_update_at", System.currentTimeMillis())
+            .apply()
+        handler.post { refreshControlPanel() }
+    }
+
+    private fun powerBarDragTarget(start: PointF, end: PointF, power: Float): PointF {
+        val fraction = power.coerceIn(0.05f, 0.95f)
+        return PointF(
+            start.x + (end.x - start.x) * fraction,
+            start.y + (end.y - start.y) * fraction
+        )
     }
 
     private fun clearOverlay() {
