@@ -240,6 +240,25 @@ if '"openLiveAssistSettings"' not in activity:
                         getSharedPreferences("game_assist", Context.MODE_PRIVATE)
                             .getString("live_assist_error", "") ?: ""
                     )
+                    "getLiveAssistFrameDiagnostics" -> {
+                        val prefs = getSharedPreferences("game_assist", Context.MODE_PRIVATE)
+                        result.success(
+                            "match=" + prefs.getBoolean("match_detected", false) +
+                            " cue=" + prefs.getBoolean("match_cue_found", false) +
+                            " balls=" + prefs.getInt("match_ball_count", 0) +
+                            " pockets=" + prefs.getInt("match_pocket_count", 0) +
+                            " HUD=" + prefs.getBoolean("match_hud_confirmed", false) +
+                            " aim=" + prefs.getBoolean("aim_line_detected", false) +
+                            " yourTurn=" + prefs.getBoolean("player_turn_confirmed", false) +
+                            " powerBar=" + prefs.getBoolean("match_power_control_found", false) +
+                            " capture=" + prefs.getInt("last_capture_width", 0) + "x" +
+                                prefs.getInt("last_capture_height", 0)
+                        )
+                    }
+                    "getLiveAssistRecognizedText" -> result.success(
+                        getSharedPreferences("game_assist", Context.MODE_PRIVATE)
+                            .getString("last_ocr_text", "No OCR frame captured yet") ?: "No OCR frame captured yet"
+                    )
                     "openLiveAssistSettings" -> {
                         startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
                         result.success(true)
