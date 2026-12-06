@@ -1011,39 +1011,25 @@ class GameAssistAccessibilityService : AccessibilityService() {
                 val livePaths = if (cue != null && objects.isNotEmpty() && direction != null) {
                     predict(cue, objects, direction, table)
                 } else emptyList()
-                val paths = when {
-                    livePaths.isNotEmpty() && recommendedShot.isNotEmpty() -> livePaths + recommendedShot
+                // Predict a pocket route independently for every detected object ball.
+                // Each path keeps the RGB sampled from that ball; blocked paths are omitted.
+                val cuePaths = when {
+                    livePaths.size >= 2 -> livePaths.take(2)
                     livePaths.isNotEmpty() -> livePaths
-                    else -> recommendedShot
+                    recommendedShot.isNotEmpty() -> listOf(recommendedShot.first())
+                    else -> emptyList()
                 }
-                // The cue path is white; the object-ball segment is painted with
-                // the target ball's sampled RGB so predictions track ball colours.
+                val allBallPaths = objects.mapNotNull { ball ->
+                    pocketPathForBall(ball, objects, pocketCenters, table)?.let { route ->
+                        route to ball.trajectoryColor
+                    }
+                }
+                val paths = cuePaths + allBallPaths.map { it.first }
                 val pathColors = mutableListOf<Int>()
-                if (livePaths.isNotEmpty()) {
-                    pathColors.add(Color.WHITE)
-                    if (livePaths.size > 1) pathColors.add(Color.LTGRAY)
-                    if (livePaths.size > 2) {
-                        val targetCenter = livePaths.last().first()
-                        val target = objects.minByOrNull {
-                            val dx = it.x - targetCenter.x
-                            val dy = it.y - targetCenter.y
-                            dx * dx + dy * dy
-                        }
-                        pathColors.add(target?.trajectoryColor ?: Color.YELLOW)
-                    }
+                cuePaths.forEachIndexed { index, _ ->
+                    pathColors.add(if (index == 0) Color.WHITE else Color.LTGRAY)
                 }
-                if (recommendedShot.isNotEmpty()) {
-                    pathColors.add(Color.CYAN)
-                    val targetCenter = recommendedShot.getOrNull(1)?.firstOrNull()
-                    val target = targetCenter?.let { point ->
-                        objects.minByOrNull {
-                            val dx = it.x - point.x
-                            val dy = it.y - point.y
-                            dx * dx + dy * dy
-                        }
-                    }
-                    pathColors.add(target?.trajectoryColor ?: Color.GREEN)
-                }
+                allBallPaths.forEach { (_, color) -> pathColors.add(color) }
                 val warningText = scaledText.joinToString(" ") { it.text.lowercase(Locale.US) }
                 val failedBreakDetected = warningText.contains("failed break") ||
                     warningText.contains("break failed")
@@ -1550,6 +1536,66 @@ class GameAssistAccessibilityService : AccessibilityService() {
             return paths
         }
 
+        /**
+         * Finds a clear direct or one-cushion route from an object ball to a pocket.
+         * Other detected balls are collision obstacles; a blocked ball gets no line.
+         */
+        private fun pocketPathForBall(
+            ball: Blob,
+            allBalls: List<Blob>,
+            pockets: List<PointF>,
+            board: Bounds
+        ): List<PointF>? {
+            val start = PointF(ball.x, ball.y)
+            val blockers = allBalls.filter { it !== ball }
+            var bestPath: List<PointF>? = null
+            var bestLength = Float.MAX_VALUE
+
+            fun consider(points: List<PointF>) {
+                var length = 0f
+                for (i in 0 until points.lastIndex) {
+                    val a = points[i]
+                    val b = points[i + 1]
+                    val dx = b.x - a.x
+                    val dy = b.y - a.y
+                    length += sqrt(dx * dx + dy * dy)
+                    if (!clearSegment(a.x, a.y, b.x, b.y, blockers, ball, ball.radius * .72f)) return
+                }
+                if (length > 4f && length < bestLength) { bestLength = length; bestPath = points }
+            }
+
+            for (pocket in pockets) {
+                consider(listOf(start, pocket))
+                val mirrors = listOf(
+                    PointF(2f * board.left - pocket.x, pocket.y),
+                    PointF(2f * board.right - pocket.x, pocket.y),
+                    PointF(pocket.x, 2f * board.top - pocket.y),
+                    PointF(pocket.x, 2f * board.bottom - pocket.y)
+                )
+                mirrors.forEachIndexed { index, virtualPocket ->
+                    val dx = virtualPocket.x - start.x
+                    val dy = virtualPocket.y - start.y
+                    val denominator = if (index < 2) dx else dy
+                    if (kotlin.math.abs(denominator) < .001f) return@forEachIndexed
+                    val t = when (index) {
+                        0 -> (board.left - start.x) / dx
+                        1 -> (board.right - start.x) / dx
+                        2 -> (board.top - start.y) / dy
+                        else -> (board.bottom - start.y) / dy
+                    }
+                    if (t <= 0f || t >= 1f || !t.isFinite()) return@forEachIndexed
+                    val bank = PointF(start.x + dx * t, start.y + dy * t)
+                    val margin = max(1f, ball.radius * .35f)
+                    val valid = if (index < 2) {
+                        bank.y in (board.top + margin)..(board.bottom - margin)
+                    } else {
+                        bank.x in (board.left + margin)..(board.right - margin)
+                    }
+                    if (valid) consider(listOf(start, bank, pocket))
+                }
+            }
+            return bestPath
+        }
         private fun railDistance(p: PointF, d: PointF, b: Bounds, radius: Float): Float {
             val minX = b.left + radius; val maxX = b.right - radius
             val minY = b.top + radius; val maxY = b.bottom - radius
