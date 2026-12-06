@@ -26,6 +26,9 @@ class _GameDetectionScreenState extends State<GameDetectionScreen> with WidgetsB
   String _autoPlayMode = 'pro_fast';
   String _powerBarLocation = 'left';
   String _powerBarOrientation = 'vertical';
+  bool _lineStyleEnabled = false, _lineAutoFixEnabled = true;
+  double _lineWidth = 100, _lineOpacity = 100;
+  String _language = 'English';
   String _liveDiagnosticStatus = 'Waiting for Accessibility service';
   String _liveAssistLastError = '';
   String _frameDiagnostics = 'No analyzed frame yet';
@@ -166,6 +169,11 @@ class _GameDetectionScreenState extends State<GameDetectionScreen> with WidgetsB
         _channel.invokeMethod<String>('getLiveAssistRecognizedText'),
         _channel.invokeMethod<String>('getPowerBarLocation'),
         _channel.invokeMethod<String>('getPowerBarOrientation'),
+        _channel.invokeMethod<bool>('getLineStyleEnabled'),
+        _channel.invokeMethod<bool>('getLineAutoFixEnabled'),
+        _channel.invokeMethod<int>('getLineWidth'),
+        _channel.invokeMethod<int>('getLineOpacity'),
+        _channel.invokeMethod<String>('getLanguage'),
       ]);
       if (mounted) {
         setState(() {
@@ -185,6 +193,11 @@ class _GameDetectionScreenState extends State<GameDetectionScreen> with WidgetsB
           _recognizedText = results[13] as String? ?? 'No OCR text yet';
           _powerBarLocation = results[14] as String? ?? 'left';
           _powerBarOrientation = results[15] as String? ?? 'vertical';
+          _lineStyleEnabled = results[16] as bool? ?? false;
+          _lineAutoFixEnabled = results[17] as bool? ?? true;
+          _lineWidth = (results[18] as int? ?? 100).toDouble();
+          _lineOpacity = (results[19] as int? ?? 100).toDouble();
+          _language = results[20] as String? ?? 'English';
         });
       }
     } catch (_) {
@@ -238,6 +251,33 @@ class _GameDetectionScreenState extends State<GameDetectionScreen> with WidgetsB
     }
   }
 
+  Future<void> _setBooleanSetting(String method, bool value, void Function(bool) update) async {
+    setState(() => update(value));
+    try {
+      await _channel.invokeMethod<bool>(method, {'value': value});
+      if (mounted) setState(() => _error = null);
+    } on PlatformException catch (e) {
+      if (mounted) setState(() => _error = e.message ?? 'Could not save setting.');
+    }
+  }
+
+  Future<void> _setLineWidth(double value) async {
+    setState(() => _lineWidth = value);
+    try { await _channel.invokeMethod<bool>('setLineWidth', {'value': value.round()}); }
+    on PlatformException catch (e) { if (mounted) setState(() => _error = e.message ?? 'Could not save line width.'); }
+  }
+
+  Future<void> _setLineOpacity(double value) async {
+    setState(() => _lineOpacity = value);
+    try { await _channel.invokeMethod<bool>('setLineOpacity', {'value': value.round()}); }
+    on PlatformException catch (e) { if (mounted) setState(() => _error = e.message ?? 'Could not save line opacity.'); }
+  }
+
+  Future<void> _setLanguage(String value) async {
+    setState(() => _language = value);
+    try { await _channel.invokeMethod<bool>('setLanguage', {'value': value}); }
+    on PlatformException catch (e) { if (mounted) setState(() => _error = e.message ?? 'Could not save language.'); }
+  }
   Future<void> _setAutoPlayMode(String value) async {
     setState(() => _autoPlayMode = value);
     try {
@@ -434,18 +474,15 @@ class _GameDetectionScreenState extends State<GameDetectionScreen> with WidgetsB
                   if (_autoPlayEnabled) ...[
                     Padding(
                       padding: const EdgeInsets.only(left: 16, right: 8, top: 6),
-                      child: DropdownButtonFormField<String>(
-                        initialValue: _autoPlayMode,
-                        decoration: const InputDecoration(labelText: 'Auto Play mode'),
-                        items: const [
-                          DropdownMenuItem(value: 'pro_fast', child: Text('Pro Fast — Balanced')),
-                          DropdownMenuItem(value: 'pro_player', child: Text('Pro Player — Advanced tactics')),
-                          DropdownMenuItem(value: 'fast_mode', child: Text('Fast Mode — Quick matches')),
-                        ],
-                        onChanged: (value) {
-                          if (value != null) _setAutoPlayMode(value);
-                        },
-                      ),
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        const Text('Auto Play mode'),
+                        const SizedBox(height: 8),
+                        Wrap(spacing: 8, runSpacing: 6, children: [
+                          ChoiceChip(label: const Text('Pro Fast'), selected: _autoPlayMode == 'pro_fast', onSelected: (_) => _setAutoPlayMode('pro_fast')),
+                          ChoiceChip(label: const Text('Pro Player'), selected: _autoPlayMode == 'pro_player', onSelected: (_) => _setAutoPlayMode('pro_player')),
+                          ChoiceChip(label: const Text('Fast Mode'), selected: _autoPlayMode == 'fast_mode', onSelected: (_) => _setAutoPlayMode('fast_mode')),
+                        ]),
+                      ]),
                     ),
                     Padding(
                       padding: const EdgeInsets.only(left: 16, right: 8, top: 6),
@@ -496,6 +533,30 @@ class _GameDetectionScreenState extends State<GameDetectionScreen> with WidgetsB
               ),
             ),
           ),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Text('TRAJECTORY LINE SETTINGS', style: TextStyle(fontWeight: FontWeight.w800)),
+                SwitchListTile(contentPadding: EdgeInsets.zero, value: _lineStyleEnabled,
+                  onChanged: (v) => _setBooleanSetting('setLineStyleEnabled', v, (x) => _lineStyleEnabled = x),
+                  title: const Text('Line Style')),
+                SwitchListTile(contentPadding: EdgeInsets.zero, value: _lineAutoFixEnabled,
+                  onChanged: (v) => _setBooleanSetting('setLineAutoFixEnabled', v, (x) => _lineAutoFixEnabled = x),
+                  title: const Text('Line Auto-Fix')),
+                Text('Line Width  ${_lineWidth.round()}%'),
+                Slider(value: _lineWidth.clamp(20, 180), min: 20, max: 180, divisions: 16, onChanged: _setLineWidth),
+                Text('Line Opacity  ${_lineOpacity.round()}%'),
+                Slider(value: _lineOpacity.clamp(0, 100), min: 0, max: 100, divisions: 20, onChanged: _setLineOpacity),
+                const Divider(height: 20),
+                const Text('LANGUAGE SETTINGS', style: TextStyle(fontWeight: FontWeight.w800)),
+                DropdownButtonFormField<String>(initialValue: _language, decoration: const InputDecoration(labelText: 'Language'),
+                  items: const [DropdownMenuItem(value: 'English', child: Text('English')), DropdownMenuItem(value: 'Filipino', child: Text('Filipino'))],
+                  onChanged: (v) { if (v != null) _setLanguage(v); }),
+              ]),
+            ),
+          ),
+          const SizedBox(height: 12),
           const SizedBox(height: 12),
           const Text(
             'Auto Play steers the visible cue toward a geometry-based clear pocket path, then releases at the selected power. It cannot yet verify solids/stripes ownership, called-shot rules, spin, or every game-specific edge case. ',
