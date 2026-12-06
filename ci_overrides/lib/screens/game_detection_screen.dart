@@ -24,6 +24,8 @@ class _GameDetectionScreenState extends State<GameDetectionScreen> with WidgetsB
   String _matchStatus = 'Waiting for 8 Ball Pool';
   String _autoPlayStatus = 'Disabled', _autoQueueStatus = 'Disabled';
   String _autoPlayMode = 'pro_fast';
+  String _powerBarLocation = 'left';
+  String _powerBarOrientation = 'vertical';
   String _liveDiagnosticStatus = 'Waiting for Accessibility service';
   String _liveAssistLastError = '';
   String _frameDiagnostics = 'No analyzed frame yet';
@@ -164,6 +166,8 @@ class _GameDetectionScreenState extends State<GameDetectionScreen> with WidgetsB
         _channel.invokeMethod<String>('getLiveAssistLastError'),
         _channel.invokeMethod<String>('getLiveAssistFrameDiagnostics'),
         _channel.invokeMethod<String>('getLiveAssistRecognizedText'),
+        _channel.invokeMethod<String>('getPowerBarLocation'),
+        _channel.invokeMethod<String>('getPowerBarOrientation'),
       ]);
       if (mounted) {
         setState(() {
@@ -183,6 +187,8 @@ class _GameDetectionScreenState extends State<GameDetectionScreen> with WidgetsB
           _liveAssistLastError = results[13] as String? ?? '';
           _frameDiagnostics = results[14] as String? ?? 'No analyzed frame yet';
           _recognizedText = results[15] as String? ?? 'No OCR text yet';
+          _powerBarLocation = results[16] as String? ?? 'left';
+          _powerBarOrientation = results[17] as String? ?? 'vertical';
         });
       }
     } catch (_) {
@@ -255,6 +261,24 @@ class _GameDetectionScreenState extends State<GameDetectionScreen> with WidgetsB
       await _channel.invokeMethod<bool>('setAutoPlayMode', {'value': value});
     } on PlatformException catch (e) {
       if (mounted) setState(() => _error = e.message ?? 'Could not save Auto Play mode.');
+    }
+  }
+
+  Future<void> _setPowerBarLocation(String value) async {
+    setState(() => _powerBarLocation = value);
+    try {
+      await _channel.invokeMethod<bool>('setPowerBarLocation', {'value': value});
+    } on PlatformException catch (e) {
+      if (mounted) setState(() => _error = e.message ?? 'Could not save Power Bar location.');
+    }
+  }
+
+  Future<void> _setPowerBarOrientation(String value) async {
+    setState(() => _powerBarOrientation = value);
+    try {
+      await _channel.invokeMethod<bool>('setPowerBarOrientation', {'value': value});
+    } on PlatformException catch (e) {
+      if (mounted) setState(() => _error = e.message ?? 'Could not save Power Bar orientation.');
     }
   }
 
@@ -437,6 +461,34 @@ class _GameDetectionScreenState extends State<GameDetectionScreen> with WidgetsB
                         ],
                         onChanged: (value) {
                           if (value != null) _setAutoPlayMode(value);
+                        },
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.only(left: 16, right: 8, top: 6),
+                      child: DropdownButtonFormField<String>(
+                        initialValue: _powerBarLocation,
+                        decoration: const InputDecoration(labelText: 'Power Bar location (match game settings)'),
+                        items: const [
+                          DropdownMenuItem(value: 'left', child: Text('Left of table')),
+                          DropdownMenuItem(value: 'right', child: Text('Right of table')),
+                        ],
+                        onChanged: (value) {
+                          if (value != null) _setPowerBarLocation(value);
+                        },
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.only(left: 16, right: 8, top: 6),
+                      child: DropdownButtonFormField<String>(
+                        initialValue: _powerBarOrientation,
+                        decoration: const InputDecoration(labelText: 'Power Bar orientation'),
+                        items: const [
+                          DropdownMenuItem(value: 'vertical', child: Text('Vertical')),
+                          DropdownMenuItem(value: 'horizontal', child: Text('Horizontal')),
+                        ],
+                        onChanged: (value) {
+                          if (value != null) _setPowerBarOrientation(value);
                         },
                       ),
                     ),

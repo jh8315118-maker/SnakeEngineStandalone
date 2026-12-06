@@ -321,6 +321,34 @@ if '"openLiveAssistSettings"' not in activity:
                             result.success(true)
                         }
                     }
+                    "getPowerBarLocation" -> result.success(
+                        getSharedPreferences("game_assist", Context.MODE_PRIVATE).getString("power_bar_location", "left") ?: "left"
+                    )
+                    "setPowerBarLocation" -> {
+                        val value = call.argument<String>("value")
+                        if (value == null || value !in setOf("left", "right")) {
+                            result.error("INVALID_ARGUMENT", "Power Bar location must be left or right", null)
+                        } else {
+                            getSharedPreferences("game_assist", Context.MODE_PRIVATE).edit()
+                                .putString("power_bar_location", value).apply()
+                            GameAssistAccessibilityService.instance?.refreshSettings()
+                            result.success(true)
+                        }
+                    }
+                    "getPowerBarOrientation" -> result.success(
+                        getSharedPreferences("game_assist", Context.MODE_PRIVATE).getString("power_bar_orientation", "vertical") ?: "vertical"
+                    )
+                    "setPowerBarOrientation" -> {
+                        val value = call.argument<String>("value")
+                        if (value == null || value !in setOf("vertical", "horizontal")) {
+                            result.error("INVALID_ARGUMENT", "Power Bar orientation must be vertical or horizontal", null)
+                        } else {
+                            getSharedPreferences("game_assist", Context.MODE_PRIVATE).edit()
+                                .putString("power_bar_orientation", value).apply()
+                            GameAssistAccessibilityService.instance?.refreshSettings()
+                            result.success(true)
+                        }
+                    }
                     "getAutoPlayMode" -> result.success(
                         getSharedPreferences("game_assist", Context.MODE_PRIVATE).getString("auto_play_mode", "pro_fast") ?: "pro_fast"
                     )

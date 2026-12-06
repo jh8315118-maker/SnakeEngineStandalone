@@ -562,9 +562,12 @@ class GameAssistAccessibilityService : AccessibilityService() {
                         .apply()
                     if (queueActive) attemptAutoQueueFromText(recognized, offsetX, offsetY)
                     val frame = if (assistActive) {
+                        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
                         Vision.analyze(
                             bitmap, offsetX, offsetY, recognized,
-                            getSharedPreferences(PREFS, MODE_PRIVATE).getString("auto_play_mode", "pro_fast") ?: "pro_fast"
+                            prefs.getString("auto_play_mode", "pro_fast") ?: "pro_fast",
+                            prefs.getString("power_bar_location", "left") ?: "left",
+                            prefs.getString("power_bar_orientation", "vertical") ?: "vertical"
                         )
                     } else null
                     complete(frame, assistActive)
@@ -1126,7 +1129,9 @@ class GameAssistAccessibilityService : AccessibilityService() {
             offsetX: Int,
             offsetY: Int,
             screenText: List<ScreenText>,
-            autoPlayMode: String
+            autoPlayMode: String,
+            powerBarLocation: String,
+            powerBarOrientation: String
         ): Frame {
             val scale = min(1.0, 520.0 / source.width).toFloat()
             val bmp = if (scale < 0.999f) Bitmap.createScaledBitmap(
@@ -1229,15 +1234,14 @@ class GameAssistAccessibilityService : AccessibilityService() {
                 // left and an aiming wheel on the right. These controls distinguish
                 // the interactive table from a static table preview when OCR cannot
                 // read the small player-name HUD.
-                val leftPowerControlX = findVerticalControlStrip(
-                    px, w, h, (table.left * .08f).toInt(), (table.left * .68f).toInt(),
-                    table.top, table.bottom
+                val powerBar = findPowerBarControl(
+                    px, w, h, table, powerBarLocation, powerBarOrientation
                 )
                 val rightAimControlX = findVerticalControlStrip(
                     px, w, h, table.right + 4, w - 4,
                     table.top, table.bottom
                 )
-                val controlsConfirmed = leftPowerControlX != null && rightAimControlX != null
+                val controlsConfirmed = powerBar != null && rightAimControlX != null
                 val liveHudConfirmed = (upperHud >= 1 && lowerHud >= 1) || stateHud || controlsConfirmed
                 // Trajectory rendering should not depend on OCR being able to read
                 // a player's HUD. Geometry is the primary match signal; OCR remains
@@ -1298,8 +1302,8 @@ class GameAssistAccessibilityService : AccessibilityService() {
                 val powerEndY = (table.bottom - th * .12f) * sy + offsetY
                 // Use the visually located control strip, not an estimated fraction
                 // of the table's left margin, for the actual power gesture.
-                val powerBarStart = leftPowerControlX?.let { PointF(it * sx + offsetX, powerStartY) }
-                val powerBarEnd = leftPowerControlX?.let { PointF(it * sx + offsetX, powerEndY) }
+                val powerBarStart = powerBar?.start?.let { PointF(it.x * sx + offsetX, it.y * sy + offsetY) }
+                val powerBarEnd = powerBar?.end?.let { PointF(it.x * sx + offsetX, it.y * sy + offsetY) }
                 return Frame(
                     translated,
                     translatedCue,
@@ -1319,12 +1323,88 @@ class GameAssistAccessibilityService : AccessibilityService() {
                     pocketCount = pocketCount,
                     cueDetected = cueFound,
                     liveHudConfirmed = liveHudConfirmed,
-                    powerControlDetected = leftPowerControlX != null && rightAimControlX != null,
+                    powerControlDetected = powerBarStart != null && powerBarEnd != null,
                     turnConfirmed = playerTurnConfirmed
                 )
             } finally {
                 if (bmp !== source) bmp.recycle()
             }
+        }
+
+        private data class PowerBarGeometry(val start: PointF, val end: PointF)
+
+        private fun findPowerBarControl(
+            px: IntArray,
+            w: Int,
+            h: Int,
+            table: Bounds,
+            location: String,
+            orientation: String
+        ): PowerBarGeometry? {
+            val tw = table.right - table.left + 1
+            val th = table.bottom - table.top + 1
+            val side = if (location.equals("right", true)) "right" else "left"
+            if (orientation.equals("horizontal", true)) {
+                // Miniclip places a horizontal Power Bar in the lower corner on
+                // the selected side. Restrict the scan to that corner.
+                val cornerWidth = max(24, (tw * .24f).toInt())
+                val fromX = if (side == "left") 4 else (table.right - cornerWidth).coerceAtLeast(4)
+                val toX = if (side == "left") (table.left + cornerWidth).coerceAtMost(w - 4) else w - 4
+                val fromY = (table.bottom - (th * .20f).toInt()).coerceAtLeast(4)
+                val toY = (table.bottom + max(12, (th * .14f).toInt())).coerceAtMost(h - 4)
+                val barY = findHorizontalControlStrip(px, w, h, fromX, toX, fromY, toY)
+                    ?: return null
+                val start = if (side == "left") PointF(fromX.toFloat(), barY) else PointF(toX.toFloat(), barY)
+                val end = if (side == "left") PointF(toX.toFloat(), barY) else PointF(fromX.toFloat(), barY)
+                return PowerBarGeometry(start, end)
+            }
+
+            val fromX = if (side == "left") (table.left * .08f).toInt() else table.right + 4
+            val toX = if (side == "left") (table.left * .68f).toInt() else w - 4
+            val barX = findVerticalControlStrip(px, w, h, fromX, toX, table.top, table.bottom)
+                ?: return null
+            val startY = table.top + th * .12f
+            val endY = table.bottom - th * .12f
+            return PowerBarGeometry(PointF(barX, startY), PointF(barX, endY))
+        }
+
+        private fun findHorizontalControlStrip(
+            px: IntArray,
+            w: Int,
+            h: Int,
+            fromX: Int,
+            toX: Int,
+            fromY: Int,
+            toY: Int
+        ): Float? {
+            if (toX - fromX < 20 || toY - fromY < 8) return null
+            val xStart = fromX.coerceAtLeast(0)
+            val xEnd = toX.coerceAtMost(w - 1)
+            val yStart = fromY.coerceAtLeast(0)
+            val yEnd = toY.coerceAtMost(h - 1)
+            if (xEnd - xStart < 20 || yEnd - yStart < 8) return null
+            val xStep = max(1, (xEnd - xStart) / 128)
+            val yStep = max(1, (yEnd - yStart) / 36)
+            var bestY = -1
+            var bestScore = 0
+            for (y in yStart..yEnd step yStep) {
+                var transitions = 0
+                var textured = 0
+                var previous = -1
+                for (x in xStart..xEnd step xStep) {
+                    val color = px[y * w + x]
+                    val luminance = (Color.red(color) * .30f + Color.green(color) * .59f + Color.blue(color) * .11f).toInt()
+                    if (previous >= 0 && kotlin.math.abs(luminance - previous) >= 22) transitions++
+                    if (luminance in 48..226) textured++
+                    previous = luminance
+                }
+                val score = transitions + textured / 3
+                if (transitions >= 10 && textured >= 12 && score > bestScore) {
+                    bestScore = score
+                    bestY = y
+                }
+            }
+            return if (bestY >= 0) bestY.toFloat() else null
         }
 
         private fun findVerticalControlStrip(
@@ -1703,7 +1783,7 @@ class GameAssistAccessibilityService : AccessibilityService() {
         /** Synthetic bitmap hook used only by the Android instrumentation regression test. */
         @JvmStatic
         internal fun analyzeScreenshotForTest(bitmap: Bitmap): FloatArray {
-            val frame = Vision.analyze(bitmap, 0, 0, emptyList(), "pro_fast")
+            val frame = Vision.analyze(bitmap, 0, 0, emptyList(), "pro_fast", "left", "vertical")
             return floatArrayOf(
                 if (frame.matchDetected) 1f else 0f,
                 frame.paths.size.toFloat(),
