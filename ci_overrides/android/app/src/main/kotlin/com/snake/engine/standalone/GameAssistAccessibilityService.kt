@@ -35,7 +35,10 @@ import kotlin.math.min
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-internal fun exceedsPanelTouchSlop(dx: Float, dy: Float, slop: Float): Boolean =\n    kotlin.math.hypot(dx.toDouble(), dy.toDouble()) > slop.toDouble()\n\ninternal fun assistPanelActionForY(yDp: Float): String? =
+internal fun exceedsPanelTouchSlop(dx: Float, dy: Float, slop: Float): Boolean =
+    kotlin.math.hypot(dx.toDouble(), dy.toDouble()) > slop.toDouble()
+
+internal fun assistPanelActionForY(yDp: Float): String? =
     when (yDp.toInt()) {
         in 56..84 -> "trajectory"
         in 85..121 -> "auto_play"
