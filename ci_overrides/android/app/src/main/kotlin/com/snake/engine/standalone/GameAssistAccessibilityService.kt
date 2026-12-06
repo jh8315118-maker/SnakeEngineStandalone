@@ -35,46 +35,15 @@ import kotlin.math.min
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-/** Canonical, conservative label normalization shared by accessibility and OCR queue matching. */
-internal fun normalizeQueueLabel(value: String): String =
-    value.lowercase(Locale.US)
-        .replace(Regex("[^a-z0-9 ]"), " ")
-        .replace(Regex("\\s+"), " ")
-        .trim()
-
-/** Compare raw MotionEvent pixel movement against Android's pixel-based touch slop. */
-internal fun exceedsPanelTouchSlop(dxPx: Float, dyPx: Float, touchSlopPx: Float): Boolean =
-    kotlin.math.abs(dxPx) > touchSlopPx || kotlin.math.abs(dyPx) > touchSlopPx
-
-/** Interpolates along a detected vertical or horizontal power-bar drag axis. */
-internal fun powerBarDragTarget(start: PointF, end: PointF, power: Float): PointF {
-    val fraction = power.coerceIn(0.15f, 0.85f)
-    return PointF(
-        start.x + (end.x - start.x) * fraction,
-        start.y + (end.y - start.y) * fraction
-    )
-}
-
-/** Maps the three visible floating-panel rows to their actual actions. */
 internal fun assistPanelActionForY(yDp: Float): String? =
     when (yDp.toInt()) {
         in 56..84 -> "trajectory"
         in 85..121 -> "auto_play"
-        in 122..158 -> "auto_queue"
         else -> null
     }
 
-/** Only explicit matchmaking controls are actionable; generic Play/Join labels are rejected. */
-internal fun isExplicitQueueLabel(label: String, isCarrom: Boolean): Boolean =
-    if (isCarrom) {
-        label in setOf("play carrom", "play disc pool", "find match", "quick play", "join table")
-    } else {
-        // Miniclip's documented main 1-on-1 entry point is labelled "Play 1 on 1".
-        label in setOf("find opponent", "find match", "play 1 on 1", "play 1v1", "quick play", "join table")
-    }
-
 internal fun isPlayerTurnConfirmed(texts: List<String>): Boolean {
-    val labels = texts.map(::normalizeQueueLabel).filter { it.isNotBlank() }
+    val labels = texts.map { it.lowercase(Locale.US).replace(Regex("[^a-z0-9 ]"), " ").replace(Regex("\\s+"), " ").trim() }.filter { it.isNotBlank() }
     val opponentPhrases = listOf(
         "opponent turn", "opponents turn", "opponent s turn",
         "opponent shot", "opponents shot", "opponent s shot",
@@ -186,22 +155,9 @@ class GameAssistAccessibilityService : AccessibilityService() {
     private var lastAimAdjustAt = 0L
     private var aimAdjustAttempts = 0
     private val ballSettleGate = BallSettleGate()
-    @Volatile private var lastQueueActionAt = 0L
-    @Volatile private var lastQueueSignature: String? = null
     private val gamePackage = "com.miniclip.eightballpool"
     private val carromPackage = "com.miniclip.carrom"
 
-    private val queuePoll = object : Runnable {
-        override fun run() {
-            if (!autoQueueEnabled() || (foregroundPackage != gamePackage && foregroundPackage != carromPackage)) {
-                lastQueueSignature = null
-                return
-            }
-            attemptAutoQueue()
-            if (!capturing) capture()
-            handler.postDelayed(this, 1800L)
-        }
-    }
 
     private val poll = object : Runnable {
         override fun run() {
@@ -257,27 +213,21 @@ class GameAssistAccessibilityService : AccessibilityService() {
         refreshControlPanel()
         handler.removeCallbacks(poll)
         if (enabled() && foregroundPackage == gamePackage) handler.post(poll) else clearOverlay()
-        handler.removeCallbacks(queuePoll)
-        if (autoQueueEnabled() && supportedGame) {
-            handler.post(queuePoll)
-        } else {
+         else {
             // A user disable or departure from the supported game ends the
             // previous queue-screen session; a later re-enable may act again.
-            lastQueueSignature = null
-        }
+                    }
     }
 
     override fun onInterrupt() {
         handler.removeCallbacks(poll)
-        handler.removeCallbacks(queuePoll)
-        removeControlPanel()
+                removeControlPanel()
         clearOverlay()
     }
 
     override fun onUnbind(intent: android.content.Intent?): Boolean {
         handler.removeCallbacks(poll)
-        handler.removeCallbacks(queuePoll)
-        removeControlPanel()
+                removeControlPanel()
         clearOverlay()
         getSharedPreferences(PREFS, MODE_PRIVATE).edit()
             .putBoolean("service_connected", false)
@@ -289,8 +239,7 @@ class GameAssistAccessibilityService : AccessibilityService() {
 
     override fun onDestroy() {
         handler.removeCallbacks(poll)
-        handler.removeCallbacks(queuePoll)
-        removeControlPanel()
+                removeControlPanel()
         clearOverlay()
         if (instance === this) instance = null
         worker.shutdown()
@@ -307,17 +256,6 @@ class GameAssistAccessibilityService : AccessibilityService() {
     private fun autoPlayEnabled() = getSharedPreferences(PREFS, MODE_PRIVATE)
         .getBoolean("auto_play_enabled", false)
 
-    private fun autoQueueEnabled() = getSharedPreferences(PREFS, MODE_PRIVATE)
-        .getBoolean("auto_queue_enabled", false)
-
-    private fun recordAutomationStatus(key: String, value: String) {
-        getSharedPreferences(PREFS, MODE_PRIVATE).edit()
-            .putString(key, value)
-            .putString("diagnostic_status", value)
-            .putLong("diagnostic_updated_at", System.currentTimeMillis())
-            .apply()
-        refreshControlPanel()
-    }
 
     /** Re-evaluate the currently visible window immediately after a setting changes. */
     fun refreshSettings() {
@@ -331,33 +269,7 @@ class GameAssistAccessibilityService : AccessibilityService() {
             refreshControlPanel()
             handler.removeCallbacks(poll)
             if (enabled() && foregroundPackage == gamePackage) handler.post(poll) else clearOverlay()
-            handler.removeCallbacks(queuePoll)
-            if (autoQueueEnabled() && supported) handler.post(queuePoll)
-        }
-    }
-
-    private fun ensureOverlay() {
-        if (overlay != null) return
-        val wm = getSystemService(WINDOW_SERVICE) as WindowManager
-        val view = AssistOverlay(this)
-        val lp = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.MATCH_PARENT,
-            WindowManager.LayoutParams.MATCH_PARENT,
-            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-            PixelFormat.TRANSLUCENT
-        ).apply { gravity = Gravity.TOP or Gravity.START }
-        try {
-            wm.addView(view, lp)
-            overlay = view
-        } catch (_: RuntimeException) {
-            overlay = null
-        }
-    }
-
+            
     private fun clearOverlay() {
         overlay?.post { overlay?.show(emptyList(), null, null) }
     }
@@ -411,7 +323,6 @@ class GameAssistAccessibilityService : AccessibilityService() {
                         when (assistPanelActionForY(event.y / density)) {
                             "trajectory" -> if (foregroundPackage == gamePackage) toggleFromPanel("enabled")
                             "auto_play" -> if (foregroundPackage == gamePackage) toggleFromPanel("auto_play_enabled")
-                            "auto_queue" -> toggleFromPanel("auto_queue_enabled")
                         }
                     }
                     true
@@ -440,22 +351,13 @@ class GameAssistAccessibilityService : AccessibilityService() {
         val view = controlPanel ?: return
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
         val autoPlay = prefs.getBoolean("auto_play_enabled", false)
-        val autoQueue = prefs.getBoolean("auto_queue_enabled", false)
-        // Show the status of the enabled tool, not always the match detector.
-        // Previously the 8 Ball Pool panel hid Auto Play / Auto Queue feedback.
-        val statusKey = when {
-            foregroundPackage == carromPackage -> "auto_queue_status"
-            autoPlay -> "auto_play_status"
-            autoQueue -> "auto_queue_status"
-            else -> "match_status"
-        }
+        val statusKey = if (autoPlay) "auto_play_status" else "match_status"
         val status = prefs.getString(statusKey, "Waiting for game screen")
             ?: "Waiting for game screen"
         view.update(
             foregroundPackage == gamePackage,
             prefs.getBoolean(KEY_ENABLED, false),
             autoPlay,
-            autoQueue,
             status
         )
     }
@@ -473,17 +375,7 @@ class GameAssistAccessibilityService : AccessibilityService() {
             if (enabled() && foregroundPackage == gamePackage) handler.post(poll) else clearOverlay()
             if (!next && key == "auto_play_enabled") recordAutomationStatus("auto_play_status", "Disabled from in-game panel")
         }
-        if (key == "auto_queue_enabled") {
-            handler.removeCallbacks(queuePoll)
-            if (next && (foregroundPackage == gamePackage || foregroundPackage == carromPackage)) {
-                lastQueueSignature = null
-                recordAutomationStatus("auto_queue_status", "Enabled · scanning for a matchmaking control")
-                handler.post(queuePoll)
-            } else {
-                lastQueueSignature = null
-                if (!next) recordAutomationStatus("auto_queue_status", "Disabled from in-game panel")
-            }
-        } else if (key == "auto_play_enabled") {
+ if (key == "auto_play_enabled") {
             recordAutomationStatus(
                 "auto_play_status",
                 if (next) "Enabled · waiting for a confirmed match and your turn"
@@ -494,17 +386,14 @@ class GameAssistAccessibilityService : AccessibilityService() {
 
     private fun capture() {
         val assistActive = enabled() && foregroundPackage == gamePackage
-        val queueActive = autoQueueEnabled() &&
-            (foregroundPackage == gamePackage || foregroundPackage == carromPackage)
-        if (capturing || (!assistActive && !queueActive)) {
+        if (capturing || !assistActive) {
             if (assistActive) schedule()
             return
         }
         // Window screenshots require Android 14. Full-display screenshots are supported
-        // from Android 11 and let Auto Queue work on older compatible devices too.
+        // from Android 11 for game assist.
         if (Build.VERSION.SDK_INT < 30) {
             if (assistActive) clearOverlay()
-            if (queueActive) recordAutomationStatus("auto_queue_status", "Screen capture requires Android 11 or later")
             schedule(1800L)
             return
         }
@@ -553,14 +442,13 @@ class GameAssistAccessibilityService : AccessibilityService() {
                     .apply()
 
                 try {
-                    val recognized = if (queueActive || assistActive) recognizeText(bitmap) else emptyList()
+                    val recognized = recognizeText(bitmap)
                     getSharedPreferences(PREFS, MODE_PRIVATE).edit()
                         .putString(
                             "last_ocr_text",
-                            recognized.take(18).joinToString(" | ") { normalizeQueueLabel(it.text) }
+                            recognized.take(18).joinToString(" | ") { it.text.lowercase(Locale.US).replace(Regex("[^a-z0-9 ]"), " ").trim() }
                         )
                         .apply()
-                    if (queueActive) attemptAutoQueueFromText(recognized, offsetX, offsetY)
                     val frame = if (assistActive) {
                         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
                         Vision.analyze(
@@ -589,8 +477,7 @@ class GameAssistAccessibilityService : AccessibilityService() {
                     .putString("live_assist_error", message)
                     .putString("diagnostic_status", message)
                     .apply()
-                if (queueActive) recordAutomationStatus("auto_queue_status", message)
-                complete(null, assistActive)
+                    complete(null, assistActive)
             }
         }
 
@@ -611,7 +498,7 @@ class GameAssistAccessibilityService : AccessibilityService() {
                 clearOverlay()
                 schedule(1800L)
             }
-            if (queueActive) recordAutomationStatus("auto_queue_status", message)
+            
         }
     }
 
@@ -620,34 +507,14 @@ class GameAssistAccessibilityService : AccessibilityService() {
     /**
      * Avoid blindly joining a table when a fee, coin amount, or purchase prompt is
      * visible close to the detected matchmaking control. This is deliberately
-     * conservative: a false positive pauses AutoQueue rather than spending currency.
+     * conservative: a false positive pauses  rather than spending currency.
      */
-    private fun hasNearbyPaymentContext(lines: List<ScreenText>, button: Rect): Boolean {
-        val paymentPattern = Regex("""\b(coins?|cash|entry\s+fee|fee|buy|purchase|paid)\b|\p{Sc}""")
-        val radius = max(240, max(button.width(), button.height()) * 6)
-        return lines.any { line ->
-            val label = line.text.lowercase(Locale.US)
-            if (!paymentPattern.containsMatchIn(label)) return@any false
-            val rect = line.bounds
-            val dx = when {
-                rect.right < button.left -> button.left - rect.right
-                rect.left > button.right -> rect.left - button.right
-                else -> 0
-            }
-            val dy = when {
-                rect.bottom < button.top -> button.top - rect.bottom
-                rect.top > button.bottom -> rect.top - button.bottom
-                else -> 0
-            }
-            dx <= radius && dy <= radius
-        }
-    }
 
     private fun recognizeText(bitmap: Bitmap): List<ScreenText> {
         return try {
             // Full-screen game frames can take longer than 1.4 s to recognize on
             // mid-range phones. A short timeout silently produced empty OCR frames,
-            // disabling both queue detection and the Auto Play turn gate.
+            // disabling the Auto Play turn gate.
             val result = Tasks.await(
                 textRecognizer.process(InputImage.fromBitmap(bitmap, 0)),
                 4000L,
@@ -669,105 +536,7 @@ class GameAssistAccessibilityService : AccessibilityService() {
      * (for example, "Find" and "Opponent"). Merge only adjacent, aligned
      * lines so the matcher can still require an explicit, whitelisted label.
      */
-    private fun queueTextCandidates(lines: List<ScreenText>): List<ScreenText> {
-        val candidates = lines.toMutableList()
-        for (i in lines.indices) {
-            for (j in i + 1 until lines.size) {
-                val a = lines[i]
-                val b = lines[j]
-                val overlapX = (min(a.bounds.right, b.bounds.right) -
-                    max(a.bounds.left, b.bounds.left)).coerceAtLeast(0)
-                val overlapY = (min(a.bounds.bottom, b.bounds.bottom) -
-                    max(a.bounds.top, b.bounds.top)).coerceAtLeast(0)
-                val gapX = max(0, max(a.bounds.left, b.bounds.left) -
-                    min(a.bounds.right, b.bounds.right))
-                val gapY = max(0, max(a.bounds.top, b.bounds.top) -
-                    min(a.bounds.bottom, b.bounds.bottom))
-                val minWidth = min(a.bounds.width(), b.bounds.width()).coerceAtLeast(1)
-                val minHeight = min(a.bounds.height(), b.bounds.height()).coerceAtLeast(1)
-                val maxHeight = max(a.bounds.height(), b.bounds.height()).coerceAtLeast(1)
-                val sameRow = overlapY >= minHeight * .35f && gapX <= maxHeight * 1.8f
-                val sameColumn = overlapX >= minWidth * .35f && gapY <= maxHeight * 1.8f
-                if (!sameRow && !sameColumn) continue
 
-                val ordered = if (sameRow) {
-                    listOf(a, b).sortedBy { it.bounds.left }
-                } else {
-                    listOf(a, b).sortedBy { it.bounds.top }
-                }
-                val mergedBounds = Rect(ordered.first().bounds).apply {
-                    union(ordered.last().bounds)
-                }
-                candidates.add(ScreenText(
-                    "${ordered[0].text} ${ordered[1].text}",
-                    mergedBounds
-                ))
-            }
-        }
-        return candidates
-    }
-
-    private fun attemptAutoQueueFromText(lines: List<ScreenText>, offsetX: Int, offsetY: Int) {
-        if (!autoQueueEnabled()) return
-        if (lines.isEmpty()) {
-            lastQueueSignature = null
-            return
-        }
-        val isCarrom = foregroundPackage == carromPackage
-        val candidate = queueTextCandidates(lines).mapNotNull { line ->
-            val label = normalizeQueueLabel(line.text)
-            if (isExplicitQueueLabel(label, isCarrom)) line to label else null
-        }.sortedBy { (_, label) ->
-            when (label) {
-                "find match", "find opponent", "play 1 on 1", "play 1v1" -> 0
-                "quick play" -> 1
-                "join table" -> 2
-                "play carrom", "play disc pool" -> 3
-                else -> 5
-            }
-        }.firstOrNull() ?: run {
-            // The queue control has disappeared (for example, a match started).
-            // Clear the screen fingerprint so the same lobby can be queued again
-            // when it returns after the match ends.
-            lastQueueSignature = null
-            recordAutomationStatus("auto_queue_status", "Scanning for a Find Match, Quick Play, or Join Table control")
-            return
-        }
-
-        val signature = lines.map { normalizeQueueLabel(it.text) + "@" + it.bounds.centerX() / 20 + ":" + it.bounds.centerY() / 20 }
-            .filter { it.isNotBlank() }.sorted().joinToString("|")
-        val now = System.currentTimeMillis()
-        if (signature == lastQueueSignature || now - lastQueueActionAt < 2500L) return
-
-        val button = candidate.first.bounds
-        if (button.isEmpty || button.width() < 10 || button.height() < 6) return
-        if (hasNearbyPaymentContext(lines, button)) {
-            recordAutomationStatus("auto_queue_status", "Paused: possible paid-table or purchase screen")
-            return
-        }
-        val x = button.exactCenterX() + offsetX
-        val y = button.exactCenterY() + offsetY
-        val tap = Path().apply { moveTo(x, y) }
-        val gesture = GestureDescription.Builder()
-            .addStroke(GestureDescription.StrokeDescription(tap, 0L, 90L))
-            .build()
-        val label = candidate.second
-        val accepted = dispatchGesture(gesture, object : GestureResultCallback() {
-            override fun onCompleted(gestureDescription: GestureDescription?) {
-                recordAutomationStatus("auto_queue_status", "Auto Queue selected $label")
-            }
-            override fun onCancelled(gestureDescription: GestureDescription?) {
-                recordAutomationStatus("auto_queue_status", "Auto Queue tap cancelled")
-            }
-        }, handler)
-        if (accepted) {
-            lastQueueSignature = signature
-            lastQueueActionAt = now
-            recordAutomationStatus("auto_queue_status", "Selecting $label")
-            val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
-            prefs.edit().putInt("auto_queue_action_count", prefs.getInt("auto_queue_action_count", 0) + 1).apply()
-        }
-    }
 
     private fun complete(frame: Frame?, assistActive: Boolean) {
         handler.post {
@@ -804,9 +573,6 @@ class GameAssistAccessibilityService : AccessibilityService() {
                 refreshControlPanel()
                 clearOverlay()
             } else {
-                // Auto Queue can capture the game while Live Assist is off.
-                // Do not overwrite the 8 Ball Pool state with the false claim
-                // that the game is no longer foreground.
                 getSharedPreferences(PREFS, MODE_PRIVATE).edit()
                     .putBoolean("match_detected", false)
                     .putFloat("match_confidence", 0f)
@@ -958,81 +724,6 @@ class GameAssistAccessibilityService : AccessibilityService() {
         )
     }
 
-    private fun attemptAutoQueue() {
-        val root = rootInActiveWindow ?: return
-        if (root.packageName?.toString() != foregroundPackage) return
-        val isCarrom = foregroundPackage == carromPackage
-        val queue = java.util.ArrayDeque<AccessibilityNodeInfo>()
-        queue.add(root)
-        val labels = mutableListOf<String>()
-        val screenText = mutableListOf<ScreenText>()
-        var chosen: AccessibilityNodeInfo? = null
-        var chosenLabel: String? = null
-        var chosenTargetBounds: Rect? = null
-        while (queue.isNotEmpty()) {
-            val node = queue.removeFirst()
-            if (!node.isVisibleToUser) {
-                for (i in 0 until node.childCount) node.getChild(i)?.let(queue::add)
-                continue
-            }
-            val rawLabel = (node.text?.toString()?.takeIf { it.isNotBlank() }
-                ?: node.contentDescription?.toString()?.takeIf { it.isNotBlank() }
-                ?: "").trim()
-            val label = normalizeQueueLabel(rawLabel)
-            if (rawLabel.isNotEmpty()) {
-                labels.add(label)
-                val rect = Rect()
-                node.getBoundsInScreen(rect)
-                // Keep raw text for currency-symbol checks.
-                if (!rect.isEmpty) screenText.add(ScreenText(rawLabel, rect))
-            }
-            if (chosen == null && isExplicitQueueLabel(label, isCarrom) && node.isEnabled) {
-                val targetBounds = Rect()
-                node.getBoundsInScreen(targetBounds)
-                if (!targetBounds.isEmpty) {
-                    var clickable: AccessibilityNodeInfo? = node
-                    while (clickable != null && !clickable.isClickable) clickable = clickable.parent
-                    chosen = clickable ?: node
-                    chosenLabel = label
-                    chosenTargetBounds = targetBounds
-                }
-            }
-            for (i in 0 until node.childCount) node.getChild(i)?.let(queue::add)
-        }
-        val signature = labels.distinct().sorted().joinToString("|")
-        val now = System.currentTimeMillis()
-        if (chosen == null) {
-            // Reset after leaving the queue screen so a later return to the same
-            // lobby can trigger AutoQueue again without a permanent fingerprint lock.
-            lastQueueSignature = null
-            return
-        }
-        if (signature == lastQueueSignature || now - lastQueueActionAt < 2500L) return
-        val bounds = chosenTargetBounds ?: return
-        if (bounds.width() < 8 || bounds.height() < 8) return
-        if (hasNearbyPaymentContext(screenText, bounds)) {
-            recordAutomationStatus("auto_queue_status", "Paused: possible paid-table or purchase screen")
-            return
-        }
-        val clicked = chosen?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
-        val sent = if (clicked) true else {
-            val tap = Path().apply { moveTo(bounds.exactCenterX(), bounds.exactCenterY()) }
-            dispatchGesture(
-                GestureDescription.Builder()
-                    .addStroke(GestureDescription.StrokeDescription(tap, 0L, 90L))
-                    .build(),
-                null,
-                handler
-            )
-        }
-        if (sent) {
-            lastQueueSignature = signature
-            lastQueueActionAt = now
-            recordAutomationStatus("auto_queue_status", "Auto Queue tapped: ${chosenLabel ?: "Join"}")
-            val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
-            prefs.edit().putInt("auto_queue_action_count", prefs.getInt("auto_queue_action_count", 0) + 1).apply()
-        }
-    }
 
     private fun schedule(delay: Long = 700L) {
         handler.removeCallbacks(poll)
@@ -1808,12 +1499,11 @@ private class AssistControlPanel(context: android.content.Context) : View(contex
     private var eightBall = true
     private var trajectory = false
     private var autoPlay = false
-    private var autoQueue = false
     private var status = "Waiting for game screen"
 
-    fun update(eightBall: Boolean, trajectory: Boolean, autoPlay: Boolean, autoQueue: Boolean, status: String) {
+    fun update(eightBall: Boolean, trajectory: Boolean, autoPlay: Boolean, status: String) {
         this.eightBall = eightBall; this.trajectory = trajectory
-        this.autoPlay = autoPlay; this.autoQueue = autoQueue
+        this.autoPlay = autoPlay
         this.status = status
         postInvalidate()
     }
@@ -1832,7 +1522,6 @@ private class AssistControlPanel(context: android.content.Context) : View(contex
         canvas.drawText(status.take(35), 13f*d, 48f*d, muted)
         drawRow(canvas, 70f*d, "Trajectory lines", trajectory, eightBall)
         drawRow(canvas, 106f*d, "Auto Play", autoPlay, eightBall)
-        drawRow(canvas, 142f*d, "Auto Queue", autoQueue, true)
         canvas.drawText("Drag panel to reposition", 13f*d, height-7f*d, muted)
     }
 
