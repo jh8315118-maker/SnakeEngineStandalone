@@ -38,6 +38,15 @@ import kotlin.math.sqrt
 internal fun exceedsPanelTouchSlop(dx: Float, dy: Float, slop: Float): Boolean =
     kotlin.math.hypot(dx.toDouble(), dy.toDouble()) > slop.toDouble()
 
+/** Maps a normalized power level onto the visually detected power-bar axis. */
+internal fun powerBarDragTarget(start: PointF, end: PointF, power: Float): PointF {
+    val fraction = power.coerceIn(0.05f, 0.95f)
+    return PointF(
+        start.x + (end.x - start.x) * fraction,
+        start.y + (end.y - start.y) * fraction
+    )
+}
+
 internal fun assistPanelActionForY(yDp: Float): String? =
     when (yDp.toInt()) {
         in 56..84 -> "trajectory"
@@ -299,14 +308,6 @@ class GameAssistAccessibilityService : AccessibilityService() {
             .putLong("last_status_update_at", System.currentTimeMillis())
             .apply()
         handler.post { refreshControlPanel() }
-    }
-
-    private fun powerBarDragTarget(start: PointF, end: PointF, power: Float): PointF {
-        val fraction = power.coerceIn(0.05f, 0.95f)
-        return PointF(
-            start.x + (end.x - start.x) * fraction,
-            start.y + (end.y - start.y) * fraction
-        )
     }
 
     private fun clearOverlay() {
