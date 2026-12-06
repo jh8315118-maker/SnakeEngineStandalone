@@ -16,10 +16,10 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class LiveVisionSmokeTest {
     @Test
-    fun floatingPanelRowsMapToTrajectoryAutoPlayAndAutoQueue() {
+    fun floatingPanelExposesOnlyTrajectoryAndAutoPlay() {
         assertEquals("trajectory", assistPanelActionForY(70f))
         assertEquals("auto_play", assistPanelActionForY(106f))
-        assertEquals("auto_queue", assistPanelActionForY(142f))
+        assertEquals(null, assistPanelActionForY(142f))
         assertEquals(null, assistPanelActionForY(170f))
     }
 
@@ -56,23 +56,6 @@ class LiveVisionSmokeTest {
         assertFalse(gate.hasSettled(currentFingerprint = 101L, nowMs = 6000L))
         gate.reset()
         assertFalse(gate.hasSettled(currentFingerprint = 102L, nowMs = 7000L))
-    }
-
-    @Test
-    fun queueLabelMatchingNormalizesSplitAndPunctuatedLabelsButRejectsGenericButtons() {
-        assertEquals("find opponent", normalizeQueueLabel("Find\nOpponent!"))
-        assertEquals("quick play", normalizeQueueLabel("Quick-Play"))
-        assertEquals("join table", normalizeQueueLabel("JOIN   TABLE"))
-
-        assertTrue(isExplicitQueueLabel("find opponent", false))
-        assertTrue(isExplicitQueueLabel("play 1 on 1", false))
-        assertTrue(isExplicitQueueLabel("play 1v1", false))
-        assertFalse(isExplicitQueueLabel("play 1 on 1", true))
-        assertTrue(isExplicitQueueLabel("quick play", false))
-        assertTrue(isExplicitQueueLabel("play carrom", true))
-        assertFalse(isExplicitQueueLabel("play", false))
-        assertFalse(isExplicitQueueLabel("play again", false))
-        assertFalse(isExplicitQueueLabel("join", true))
     }
 
     @Test
