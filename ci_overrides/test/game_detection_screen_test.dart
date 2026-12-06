@@ -227,8 +227,14 @@ void main() {
     expect(find.text('Pro Fast'), findsOneWidget);
     expect(find.text('Pro Player'), findsOneWidget);
     expect(find.text('Fast Mode'), findsOneWidget);
-    await tester.ensureVisible(find.text('Pro Player'));
-    await tester.tap(find.text('Pro Player'));
+    final proPlayerChip = find.widgetWithText(ChoiceChip, 'Pro Player');
+    await tester.scrollUntilVisible(
+      proPlayerChip,
+      260,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(proPlayerChip);
     await tester.pump();
     expect(selectedMode, 'pro_player');
     expect(find.text('Line Style'), findsOneWidget);
