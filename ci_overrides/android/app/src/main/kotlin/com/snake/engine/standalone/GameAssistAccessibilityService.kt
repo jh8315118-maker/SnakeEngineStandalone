@@ -85,6 +85,7 @@ internal fun isPlayerTurnConfirmed(texts: List<String>): Boolean {
         val combined = "$first $second"
         playerPhrases.any { combined.contains(it) }
     }
+}
 
 /**
  * Pool felt classifier. Keep the hue/saturation constraints tight enough that
