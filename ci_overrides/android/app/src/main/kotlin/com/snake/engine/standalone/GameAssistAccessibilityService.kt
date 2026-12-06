@@ -1878,8 +1878,11 @@ class GameAssistAccessibilityService : AccessibilityService() {
                                 // color test across large parts of the playing surface.
                                 val luminance = Color.red(color) * .30f +
                                     Color.green(color) * .59f + Color.blue(color) * .11f
-                                val darkAimTrace = luminance < 100f && high - low < 110
-                                if (white || darkAimTrace) {
+                                // The in-game guide is rendered as a thin neutral-gray
+                                // stroke after scaling; require low chroma so the blue
+                                // felt and colored balls cannot satisfy this test.
+                                val neutralAimTrace = luminance in 90f..195f && high - low < 85
+                                if (white || neutralAimTrace) {
                                     guidePixel = true
                                     break
                                 }
