@@ -117,6 +117,32 @@ class LiveVisionSmokeTest {
     }
 
     @Test
+    fun syntheticGoldPowerBarIsDetectedAlongTheConfiguredLeftSide() {
+        val bitmap = Bitmap.createBitmap(520, 312, Bitmap.Config.ARGB_8888)
+        try {
+            val canvas = Canvas(bitmap)
+            canvas.drawColor(Color.rgb(18, 22, 28))
+            val felt = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(22, 108, 61) }
+            canvas.drawRect(80f, 40f, 440f, 270f, felt)
+            val pocketPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(8, 10, 12) }
+            listOf(
+                PointF(84f, 46f), PointF(260f, 46f), PointF(436f, 46f),
+                PointF(84f, 264f), PointF(260f, 264f), PointF(436f, 264f)
+            ).forEach { canvas.drawCircle(it.x, it.y, 8f, pocketPaint) }
+            val bar = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(222, 154, 99) }
+            canvas.drawRoundRect(30f, 82f, 42f, 238f, 4f, 4f, bar)
+            val cue = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+            val red = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(220, 42, 48) }
+            canvas.drawCircle(180f, 150f, 8f, cue)
+            canvas.drawCircle(305f, 105f, 8f, red)
+            val result = GameAssistAccessibilityService.analyzeScreenshotForTest(bitmap)
+            assertEquals("A long gold vertical bar on the configured left side should be detected", 1f, result[7], 0f)
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    @Test
     fun syntheticDarkAimTraceIsDetectedButWhiteHighlightsAloneAreNot() {
         val bitmap = Bitmap.createBitmap(520, 312, Bitmap.Config.ARGB_8888)
         try {

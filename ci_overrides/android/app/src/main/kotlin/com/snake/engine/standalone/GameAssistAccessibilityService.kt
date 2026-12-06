@@ -1381,13 +1381,18 @@ class GameAssistAccessibilityService : AccessibilityService() {
             val th = table.bottom - table.top + 1
             val side = if (location.equals("right", true)) "right" else "left"
             if (orientation.equals("horizontal", true)) {
-                // Miniclip places a horizontal Power Bar in the lower corner on
-                // the selected side. Restrict the scan to that corner.
+                // Miniclip's horizontal bar sits in the lower corner on the selected side.
                 val cornerWidth = max(24, (tw * .24f).toInt())
                 val fromX = if (side == "left") 4 else (table.right - cornerWidth).coerceAtLeast(4)
                 val toX = if (side == "left") (table.left + cornerWidth).coerceAtMost(w - 4) else w - 4
                 val fromY = (table.bottom - (th * .20f).toInt()).coerceAtLeast(4)
                 val toY = (table.bottom + max(12, (th * .14f).toInt())).coerceAtMost(h - 4)
+                val warmBar = findWarmHorizontalPowerBar(px, w, h, fromX, toX, fromY, toY)
+                if (warmBar != null) {
+                    return if (side == "left") warmBar else {
+                        PowerBarGeometry(warmBar.end, warmBar.start)
+                    }
+                }
                 val barY = findHorizontalControlStrip(px, w, h, fromX, toX, fromY, toY)
                     ?: return null
                 val start = if (side == "left") PointF(fromX.toFloat(), barY) else PointF(toX.toFloat(), barY)
@@ -1397,11 +1402,133 @@ class GameAssistAccessibilityService : AccessibilityService() {
 
             val fromX = if (side == "left") (table.left * .08f).toInt() else table.right + 4
             val toX = if (side == "left") (table.left * .68f).toInt() else w - 4
+            // The reference power bar has a long, smooth gold shaft. Texture-transition
+            // scoring missed it because most of the shaft is a steady gradient.
+            val warmBar = findWarmVerticalPowerBar(px, w, h, fromX, toX, table.top, table.bottom)
+            if (warmBar != null) return warmBar
             val barX = findVerticalControlStrip(px, w, h, fromX, toX, table.top, table.bottom)
                 ?: return null
             val startY = table.top + th * .12f
             val endY = table.bottom - th * .12f
             return PowerBarGeometry(PointF(barX, startY), PointF(barX, endY))
+        }
+
+        private fun isWarmPowerBarPixel(color: Int): Boolean {
+            val red = Color.red(color)
+            val green = Color.green(color)
+            val blue = Color.blue(color)
+            return red >= 115 && green >= 65 && blue <= 175 &&
+                red > green * 1.08f && green > blue * 1.10f && red - green >= 10
+        }
+
+        private fun findWarmVerticalPowerBar(
+            px: IntArray, w: Int, h: Int,
+            fromX: Int, toX: Int, fromY: Int, toY: Int
+        ): PowerBarGeometry? {
+            val xStart = fromX.coerceAtLeast(1)
+            val xEnd = toX.coerceAtMost(w - 2)
+            val yStart = fromY.coerceAtLeast(1)
+            val yEnd = toY.coerceAtMost(h - 2)
+            if (xEnd <= xStart || yEnd - yStart < 24) return null
+            var bestScore = 0
+            var bestX = -1
+            var bestTop = 0
+            var bestBottom = 0
+            for (x in xStart..xEnd) {
+                var run = 0
+                var hits = 0
+                var gap = 0
+                var bestRun = 0
+                var runTop = 0
+                var bestTop = 0
+                var bestBottom = 0
+                for (y in yStart..yEnd) {
+                    val warm = isWarmPowerBarPixel(px[y * w + x]) ||
+                        isWarmPowerBarPixel(px[y * w + x - 1]) ||
+                        isWarmPowerBarPixel(px[y * w + x + 1])
+                    if (warm) {
+                        hits++
+                        if (run == 0) runTop = y
+                        run++
+                        gap = 0
+                        if (run > bestRun) {
+                            bestRun = run
+                            bestTop = runTop
+                            bestBottom = y
+                        }
+                    } else if (run > 0 && gap == 0) {
+                        gap = 1
+                    } else {
+                        run = 0
+                        gap = 0
+                    }
+                }
+                val score = bestRun * 3 + hits
+                if (bestRun >= 24 && hits >= 28 && score > bestScore) {
+                    bestScore = score
+                    bestX = x
+                    bestTop = bestTop
+                    bestBottom = bestBottom
+                }
+            }
+            return if (bestX >= 0) {
+                PowerBarGeometry(PointF(bestX.toFloat(), bestTop.toFloat()), PointF(bestX.toFloat(), bestBottom.toFloat()))
+            } else null
+        }
+
+        private fun findWarmHorizontalPowerBar(
+            px: IntArray, w: Int, h: Int,
+            fromX: Int, toX: Int, fromY: Int, toY: Int
+        ): PowerBarGeometry? {
+            val xStart = fromX.coerceAtLeast(1)
+            val xEnd = toX.coerceAtMost(w - 2)
+            val yStart = fromY.coerceAtLeast(1)
+            val yEnd = toY.coerceAtMost(h - 2)
+            if (xEnd - xStart < 24 || yEnd <= yStart) return null
+            var bestScore = 0
+            var bestY = -1
+            var bestLeft = 0
+            var bestRight = 0
+            for (y in yStart..yEnd) {
+                var run = 0
+                var hits = 0
+                var gap = 0
+                var bestRun = 0
+                var runLeft = 0
+                var bestLeft = 0
+                var bestRight = 0
+                for (x in xStart..xEnd) {
+                    val warm = isWarmPowerBarPixel(px[y * w + x]) ||
+                        isWarmPowerBarPixel(px[(y - 1) * w + x]) ||
+                        isWarmPowerBarPixel(px[(y + 1) * w + x])
+                    if (warm) {
+                        hits++
+                        if (run == 0) runLeft = x
+                        run++
+                        gap = 0
+                        if (run > bestRun) {
+                            bestRun = run
+                            bestLeft = runLeft
+                            bestRight = x
+                        }
+                    } else if (run > 0 && gap == 0) {
+                        gap = 1
+                    } else {
+                        run = 0
+                        gap = 0
+                    }
+                }
+                val score = bestRun * 3 + hits
+                if (bestRun >= 24 && hits >= 28 && score > bestScore) {
+                    bestScore = score
+                    bestY = y
+                    bestLeft = bestLeft
+                    bestRight = bestRight
+                }
+            }
+            return if (bestY >= 0) {
+                PowerBarGeometry(PointF(bestLeft.toFloat(), bestY.toFloat()), PointF(bestRight.toFloat(), bestY.toFloat()))
+            } else null
         }
 
         private fun findHorizontalControlStrip(
@@ -1918,7 +2045,8 @@ class GameAssistAccessibilityService : AccessibilityService() {
                 frame.confidence,
                 if (frame.hasAimGuide) 1f else 0f,
                 if (frame.pathColors.size == frame.paths.size) 1f else 0f,
-                frame.pathColors.distinct().size.toFloat()
+                frame.pathColors.distinct().size.toFloat(),
+                if (frame.powerControlDetected) 1f else 0f
             )
         }
     }
