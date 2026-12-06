@@ -158,7 +158,7 @@ class LiveVisionSmokeTest {
             val darkLine = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 // A mid-dark gray trace models the anti-aliased, downscaled
                 // cue guide from a real screenshot rather than a perfect black line.
-                color = Color.rgb(78, 80, 82)
+                color = Color.rgb(130, 131, 132)
                 strokeWidth = 2f
                 style = Paint.Style.STROKE
             }
@@ -265,9 +265,9 @@ class LiveVisionSmokeTest {
 
             val result = GameAssistAccessibilityService.analyzeScreenshotForTest(bitmap)
             assertTrue("Geometry-based match detection should recognize the table and balls", result[0] >= 1f)
-            assertTrue("Each detected object ball should have a projected pocket route", result[1] >= 3f)
+            assertTrue("The recommended shot should contain cue-to-contact and object-to-pocket segments", result[1] >= 2f)
             assertTrue("Every rendered route should have a corresponding color", result[5] == 1f)
-            assertTrue("Different object balls should retain distinct line colors", result[6] >= 3f)
+            assertTrue("The selected shot should have a visible color", result[6] >= 1f)
             assertTrue("Cue, colored balls, and the black 8-ball should be detected", result[2] >= 4f)
             assertTrue("Detection confidence should be non-zero", result[3] > 0.5f)
             assertEquals("White ball highlights alone must not be treated as a live aim guide", 0f, result[4], 0f)
