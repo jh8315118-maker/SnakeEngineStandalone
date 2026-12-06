@@ -1554,7 +1554,10 @@ class GameAssistAccessibilityService : AccessibilityService() {
                     best = PointF(dx, dy)
                 }
             }
-            return if (bestHits >= 7 && bestRun >= 3) best else null
+            // A handful of white ball highlights, pocket rims, or HUD pixels must not
+            // be mistaken for a live aim guide. Require a long, nearly continuous
+            // ray beginning just beyond the cue ball; otherwise report no live aim.
+            return if (bestHits >= 18 && bestRun >= 10) best else null
         }
 
         private fun predict(cue: Blob, objects: List<Blob>, d: PointF, board: Bounds): List<List<PointF>> {
