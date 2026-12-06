@@ -241,7 +241,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 50));
     expect(autoPlay, isTrue);
 
-    final modeDropdown = find.byType(DropdownButtonFormField<String>);
+    final modeDropdown = find.byType(DropdownButtonFormField<String>).first;
     await tester.ensureVisible(modeDropdown);
     await tester.pumpAndSettle();
     await tester.tap(modeDropdown);
