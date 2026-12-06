@@ -19,10 +19,11 @@ class _GameDetectionScreenState extends State<GameDetectionScreen> with WidgetsB
   bool _hasAccess = false, _loading = true, _busy = false;
   bool _monitoring = false, _monitorEnabled = true, _monitorActionBusy = false;
   bool _assistServiceEnabled = false, _assistServiceConnected = false, _assistEnabled = false, _assistBusy = false;
-  bool _matchDetected = false, _autoPlayEnabled = false;
+  bool _matchDetected = false, _autoPlayEnabled = false, _autoQueueEnabled = false;
   double _matchConfidence = 0, _autoPlayPower = 48;
   String _matchStatus = 'Waiting for 8 Ball Pool';
   String _autoPlayStatus = 'Disabled';
+  String _autoQueueStatus = 'Disabled';
   String _autoPlayMode = 'pro_fast';
   String _powerBarLocation = 'left';
   String _powerBarOrientation = 'vertical';
@@ -177,6 +178,8 @@ class _GameDetectionScreenState extends State<GameDetectionScreen> with WidgetsB
         _channel.invokeMethod<bool>('getFailedBreakEnabled'),
         _channel.invokeMethod<bool>('getIllegalBreakEnabled'),
         _channel.invokeMethod<String>('getLanguage'),
+        _channel.invokeMethod<bool>('isAutoQueueEnabled'),
+        _channel.invokeMethod<String>('getAutoQueueStatus'),
       ]);
       if (mounted) {
         setState(() {
@@ -203,6 +206,8 @@ class _GameDetectionScreenState extends State<GameDetectionScreen> with WidgetsB
           _failedBreakEnabled = results[20] as bool? ?? false;
           _illegalBreakEnabled = results[21] as bool? ?? false;
           _language = results[22] as String? ?? 'English';
+          _autoQueueEnabled = results[23] as bool? ?? false;
+          _autoQueueStatus = results[24] as String? ?? 'Disabled';
         });
       }
     } catch (_) {
@@ -239,6 +244,20 @@ class _GameDetectionScreenState extends State<GameDetectionScreen> with WidgetsB
       if (mounted) setState(() => _error = e.message ?? 'Could not change Live Assist state.');
     } finally {
       if (mounted) setState(() => _assistBusy = false);
+    }
+  }
+
+  Future<void> _setAutoQueueEnabled(bool value) async {
+    if (!_assistServiceEnabled) {
+      await _openAssistAccessibilitySettings();
+      return;
+    }
+    if (value && !_assistEnabled) await _setAssistEnabled(true);
+    try {
+      await _channel.invokeMethod<bool>('setAutoQueueEnabled', {'value': value});
+      await _refreshAssistStatus();
+    } on PlatformException catch (e) {
+      if (mounted) setState(() => _error = e.message ?? 'Could not change Auto Queue.');
     }
   }
 
@@ -475,6 +494,15 @@ class _GameDetectionScreenState extends State<GameDetectionScreen> with WidgetsB
                     subtitle: Text(_autoPlayEnabled
                       ? _autoPlayStatus
                       : 'Auto-aims toward a clear pocket path, then releases at the selected power'),
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    value: _autoQueueEnabled,
+                    onChanged: _setAutoQueueEnabled,
+                    title: const Text('Auto Queue'),
+                    subtitle: Text(_autoQueueEnabled
+                      ? _autoQueueStatus
+                      : 'Automatically taps a recognized Play / Quick Play button in the lobby'),
                   ),
                   if (_autoPlayEnabled) ...[
                     Padding(

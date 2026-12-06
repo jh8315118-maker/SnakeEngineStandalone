@@ -38,6 +38,33 @@ import kotlin.math.sqrt
 internal fun exceedsPanelTouchSlop(dx: Float, dy: Float, slop: Float): Boolean =
     kotlin.math.hypot(dx.toDouble(), dy.toDouble()) > slop.toDouble()
 
+/** Exact, visible lobby labels that Auto Queue is allowed to tap. */
+internal fun isAutoQueueButtonLabel(text: String): Boolean {
+    val normalized = text.lowercase(Locale.US)
+        .replace(Regex("[^a-z0-9 ]"), " ")
+        .replace(Regex("\\s+"), " ")
+        .trim()
+    return normalized in setOf(
+        "play", "play 1v1", "play 1 vs 1", "quick play",
+        "play now", "play online", "find match", "find a match",
+        "play again", "rematch"
+    )
+}
+
+/** Rejects implausible OCR boxes before a queue tap is translated to screen coordinates. */
+internal fun autoQueueTapPoint(bounds: Rect, width: Int, height: Int): PointF? {
+    if (width < 1 || height < 1 || bounds.isEmpty) return null
+    if (!Rect(0, 0, width, height).contains(bounds)) return null
+    if (bounds.width() < maxOf(18, (width * 0.012f).toInt()) ||
+        bounds.height() < maxOf(8, (height * 0.012f).toInt())) return null
+    if (bounds.width() > width * 0.28f || bounds.height() > height * 0.10f) return null
+    val x = bounds.exactCenterX()
+    val y = bounds.exactCenterY()
+    if (x < width * 0.12f || x > width * 0.88f ||
+        y < height * 0.38f || y > height * 0.94f) return null
+    return PointF(x, y)
+}
+
 /** Maps a normalized power level onto the visually detected power-bar axis. */
 internal fun powerBarDragTarget(start: PointF, end: PointF, power: Float): PointF {
     val fraction = power.coerceIn(0.05f, 0.95f)
@@ -51,6 +78,7 @@ internal fun assistPanelActionForY(yDp: Float): String? =
     when (yDp.toInt()) {
         in 56..84 -> "trajectory"
         in 85..121 -> "auto_play"
+        in 122..158 -> "auto_queue"
         else -> null
     }
 
@@ -164,6 +192,7 @@ class GameAssistAccessibilityService : AccessibilityService() {
     private var capturing = false
     private var autoShotArmed = true
     private var lastAutoShotAt = 0L
+    private var lastAutoQueueAt = 0L
     private var lastAimAdjustAt = 0L
     private var aimAdjustAttempts = 0
     private val ballSettleGate = BallSettleGate()
@@ -264,6 +293,9 @@ class GameAssistAccessibilityService : AccessibilityService() {
     private fun autoPlayEnabled() = getSharedPreferences(PREFS, MODE_PRIVATE)
         .getBoolean("auto_play_enabled", false)
 
+    private fun autoQueueEnabled() = getSharedPreferences(PREFS, MODE_PRIVATE)
+        .getBoolean("auto_queue_enabled", false)
+
 
     /** Re-evaluate the currently visible window immediately after a setting changes. */
     fun refreshSettings() {
@@ -321,7 +353,7 @@ class GameAssistAccessibilityService : AccessibilityService() {
         val density = resources.displayMetrics.density
         val view = AssistControlPanel(this)
         val params = WindowManager.LayoutParams(
-            (220f * density).toInt(), (176f * density).toInt(),
+            (220f * density).toInt(), (216f * density).toInt(),
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
@@ -363,6 +395,7 @@ class GameAssistAccessibilityService : AccessibilityService() {
                         when (assistPanelActionForY(event.y / density)) {
                             "trajectory" -> if (foregroundPackage == gamePackage) toggleFromPanel("enabled")
                             "auto_play" -> if (foregroundPackage == gamePackage) toggleFromPanel("auto_play_enabled")
+                            "auto_queue" -> if (foregroundPackage == gamePackage) toggleFromPanel("auto_queue_enabled")
                         }
                     }
                     true
@@ -391,13 +424,19 @@ class GameAssistAccessibilityService : AccessibilityService() {
         val view = controlPanel ?: return
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
         val autoPlay = prefs.getBoolean("auto_play_enabled", false)
-        val statusKey = if (autoPlay) "auto_play_status" else "match_status"
+        val autoQueue = prefs.getBoolean("auto_queue_enabled", false)
+        val statusKey = when {
+            autoPlay -> "auto_play_status"
+            autoQueue -> "auto_queue_status"
+            else -> "match_status"
+        }
         val status = prefs.getString(statusKey, "Waiting for game screen")
             ?: "Waiting for game screen"
         view.update(
             foregroundPackage == gamePackage,
             prefs.getBoolean(KEY_ENABLED, false),
             autoPlay,
+            autoQueue,
             status
         )
     }
@@ -406,19 +445,30 @@ class GameAssistAccessibilityService : AccessibilityService() {
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
         val next = !prefs.getBoolean(key, false)
         val edit = prefs.edit().putBoolean(key, next)
-        if (key == "auto_play_enabled" && next) edit.putBoolean(KEY_ENABLED, true)
-        if (key == KEY_ENABLED && !next) edit.putBoolean("auto_play_enabled", false)
+        if ((key == "auto_play_enabled" || key == "auto_queue_enabled") && next) {
+            edit.putBoolean(KEY_ENABLED, true)
+        }
+        if (key == KEY_ENABLED && !next) {
+            edit.putBoolean("auto_play_enabled", false)
+            edit.putBoolean("auto_queue_enabled", false)
+        }
         edit.apply()
         refreshControlPanel()
-        if (key == KEY_ENABLED || key == "auto_play_enabled") {
+        if (key == KEY_ENABLED || key == "auto_play_enabled" || key == "auto_queue_enabled") {
             handler.removeCallbacks(poll)
             if (enabled() && foregroundPackage == gamePackage) handler.post(poll) else clearOverlay()
-            if (!next && key == "auto_play_enabled") recordAutomationStatus("auto_play_status", "Disabled from in-game panel")
         }
- if (key == "auto_play_enabled") {
+        if (key == "auto_play_enabled") {
             recordAutomationStatus(
                 "auto_play_status",
                 if (next) "Enabled · waiting for a confirmed match and your turn"
+                else "Disabled from in-game panel"
+            )
+        }
+        if (key == "auto_queue_enabled") {
+            recordAutomationStatus(
+                "auto_queue_status",
+                if (next) "Enabled · waiting for a visible Play button"
                 else "Disabled from in-game panel"
             )
         }
@@ -499,7 +549,15 @@ class GameAssistAccessibilityService : AccessibilityService() {
                             prefs.getBoolean("line_auto_fix_enabled", true)
                         )
                     } else null
-                    complete(frame, assistActive)
+                    complete(
+                        frame,
+                        assistActive,
+                        recognized,
+                        bitmap.width,
+                        bitmap.height,
+                        offsetX,
+                        offsetY
+                    )
                 } catch (error: RuntimeException) {
                     val message = "Screen analysis failed: ${error.javaClass.simpleName}"
                     getSharedPreferences(PREFS, MODE_PRIVATE).edit()
@@ -567,7 +625,15 @@ class GameAssistAccessibilityService : AccessibilityService() {
     }
 
 
-    private fun complete(frame: Frame?, assistActive: Boolean) {
+    private fun complete(
+        frame: Frame?,
+        assistActive: Boolean,
+        recognizedText: List<ScreenText> = emptyList(),
+        screenWidth: Int = 0,
+        screenHeight: Int = 0,
+        screenOffsetX: Int = 0,
+        screenOffsetY: Int = 0
+    ) {
         handler.post {
             capturing = false
             if (assistActive && enabled() && foregroundPackage == gamePackage) {
@@ -598,6 +664,14 @@ class GameAssistAccessibilityService : AccessibilityService() {
                 )
                 refreshControlPanel()
                 triggerAutoPlay(frame)
+                triggerAutoQueue(
+                    frame,
+                    recognizedText,
+                    screenWidth,
+                    screenHeight,
+                    screenOffsetX,
+                    screenOffsetY
+                )
                 schedule()
             } else if (foregroundPackage != gamePackage) {
                 getSharedPreferences(PREFS, MODE_PRIVATE).edit()
@@ -622,6 +696,76 @@ class GameAssistAccessibilityService : AccessibilityService() {
                 refreshControlPanel()
                 clearOverlay()
             }
+        }
+    }
+
+    private fun triggerAutoQueue(
+        frame: Frame?,
+        recognizedText: List<ScreenText>,
+        screenWidth: Int,
+        screenHeight: Int,
+        screenOffsetX: Int,
+        screenOffsetY: Int
+    ) {
+        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+        if (!prefs.getBoolean("auto_queue_enabled", false)) {
+            prefs.edit().putString("auto_queue_status", "Disabled").apply()
+            return
+        }
+        // A detected table or a visible turn/state HUD means this is not a lobby.
+        val words = recognizedText.map {
+            it.text.lowercase(Locale.US)
+                .replace(Regex("[^a-z0-9 ]"), " ")
+                .replace(Regex("\\s+"), " ")
+                .trim()
+        }
+        val stateWords = listOf(
+            "your turn", "your shot", "your move", "opponent",
+            "ball in hand", "game over", "foul", "break"
+        )
+        if (frame?.matchDetected == true || frame?.cueDetected == true ||
+            (frame?.ballCount ?: 0) >= 2 || words.any { word -> stateWords.any(word::contains) }) {
+            prefs.edit().putString("auto_queue_status", "Waiting for the lobby · queue paused during a match").apply()
+            return
+        }
+        val now = System.currentTimeMillis()
+        if (now - lastAutoQueueAt < 12000L) return
+        val candidate = recognizedText
+            .filter { isAutoQueueButtonLabel(it.text) }
+            .mapNotNull { item ->
+                autoQueueTapPoint(item.bounds, screenWidth, screenHeight)?.let { point ->
+                    item to point
+                }
+            }
+            .maxByOrNull { (_, point) ->
+                // Prefer a centered lower-screen button over unrelated small labels.
+                point.y * 2f - kotlin.math.abs(point.x - screenWidth / 2f)
+            }
+        if (candidate == null) {
+            prefs.edit().putString("auto_queue_status", "Searching · waiting for a visible Play button").apply()
+            return
+        }
+        val (label, point) = candidate
+        val x = point.x + screenOffsetX
+        val y = point.y + screenOffsetY
+        val tap = Path().apply {
+            moveTo(x, y)
+            lineTo(x + 1f, y + 1f)
+        }
+        val gesture = GestureDescription.Builder()
+            .addStroke(GestureDescription.StrokeDescription(tap, 0L, 90L))
+            .build()
+        lastAutoQueueAt = now
+        val accepted = dispatchGesture(gesture, object : GestureResultCallback() {
+            override fun onCompleted(gestureDescription: GestureDescription?) {
+                recordAutomationStatus("auto_queue_status", "Tapped “${label.text}” · waiting for matchmaking")
+            }
+            override fun onCancelled(gestureDescription: GestureDescription?) {
+                recordAutomationStatus("auto_queue_status", "Queue tap was cancelled · will retry when the button is visible")
+            }
+        }, handler)
+        if (!accepted) {
+            recordAutomationStatus("auto_queue_status", "Android rejected the queue tap · waiting to retry")
         }
     }
 
@@ -1053,25 +1197,28 @@ class GameAssistAccessibilityService : AccessibilityService() {
                 val livePaths = if (cue != null && objects.isNotEmpty() && direction != null) {
                     predict(cue, objects, direction, table)
                 } else emptyList()
-                // Predict a pocket route independently for every detected object ball.
-                // Each path keeps the RGB sampled from that ball; blocked paths are omitted.
-                val cuePaths = when {
-                    livePaths.size >= 2 -> livePaths.take(2)
-                    livePaths.isNotEmpty() -> livePaths
-                    recommendedShot.isNotEmpty() -> listOf(recommendedShot.first())
-                    else -> emptyList()
-                }
-                val allBallPaths = objects.mapNotNull { ball ->
-                    pocketPathForBall(ball, objects, pocketCenters, table)?.let { route ->
-                        route to ball.trajectoryColor
+                // Keep the live cue prediction and at most one recommended shot.
+                // Drawing a route from every detected ball creates the false web of
+                // multicolored lines seen in gameplay screenshots.
+                val paths = mutableListOf<List<PointF>>()
+                val pathColors = mutableListOf<Int>()
+                if (livePaths.isNotEmpty()) {
+                    livePaths.take(3).forEachIndexed { index, path ->
+                        paths.add(path)
+                        pathColors.add(if (index == 0) Color.WHITE else Color.LTGRAY)
+                    }
+                    if (recommendedShot.isNotEmpty()) {
+                        recommendedShot.take(2).forEach { path ->
+                            paths.add(path)
+                            pathColors.add(Color.rgb(124, 240, 0))
+                        }
+                    }
+                } else {
+                    recommendedShot.take(2).forEachIndexed { index, path ->
+                        paths.add(path)
+                        pathColors.add(if (index == 0) Color.WHITE else Color.rgb(124, 240, 0))
                     }
                 }
-                val paths = cuePaths + allBallPaths.map { it.first }
-                val pathColors = mutableListOf<Int>()
-                cuePaths.forEachIndexed { index, _ ->
-                    pathColors.add(if (index == 0) Color.WHITE else Color.LTGRAY)
-                }
-                allBallPaths.forEach { (_, color) -> pathColors.add(color) }
                 val warningText = scaledText.joinToString(" ") { it.text.lowercase(Locale.US) }
                 val failedBreakDetected = warningText.contains("failed break") ||
                     warningText.contains("break failed")
@@ -1520,7 +1667,10 @@ class GameAssistAccessibilityService : AccessibilityService() {
                                 val white = high > 210 && high - low < 105
                                 val cyan = Color.blue(color) > 168 &&
                                     Color.green(color) > 148 && Color.red(color) < 165
-                                if (white || cyan) {
+                                val luminance = Color.red(color) * .30f +
+                                    Color.green(color) * .59f + Color.blue(color) * .11f
+                                val darkAimTrace = luminance < 54f && high - low < 76
+                                if (white || cyan || darkAimTrace) {
                                     guidePixel = true
                                     break
                                 }
@@ -1706,11 +1856,13 @@ private class AssistControlPanel(context: android.content.Context) : View(contex
     private var eightBall = true
     private var trajectory = false
     private var autoPlay = false
+    private var autoQueue = false
     private var status = "Waiting for game screen"
 
-    fun update(eightBall: Boolean, trajectory: Boolean, autoPlay: Boolean, status: String) {
+    fun update(eightBall: Boolean, trajectory: Boolean, autoPlay: Boolean, autoQueue: Boolean, status: String) {
         this.eightBall = eightBall; this.trajectory = trajectory
         this.autoPlay = autoPlay
+        this.autoQueue = autoQueue
         this.status = status
         postInvalidate()
     }
@@ -1729,6 +1881,7 @@ private class AssistControlPanel(context: android.content.Context) : View(contex
         canvas.drawText(status.take(35), 13f*d, 48f*d, muted)
         drawRow(canvas, 70f*d, "Trajectory lines", trajectory, eightBall)
         drawRow(canvas, 106f*d, "Auto Play", autoPlay, eightBall)
+        drawRow(canvas, 142f*d, "Auto Queue", autoQueue, eightBall)
         canvas.drawText("Drag panel to reposition", 13f*d, height-7f*d, muted)
     }
 

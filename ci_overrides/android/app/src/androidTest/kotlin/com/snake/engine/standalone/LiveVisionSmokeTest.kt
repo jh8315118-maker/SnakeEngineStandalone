@@ -19,7 +19,7 @@ class LiveVisionSmokeTest {
     fun floatingPanelExposesOnlyTrajectoryAndAutoPlay() {
         assertEquals("trajectory", assistPanelActionForY(70f))
         assertEquals("auto_play", assistPanelActionForY(106f))
-        assertEquals(null, assistPanelActionForY(142f))
+        assertEquals("auto_queue", assistPanelActionForY(142f))
         assertEquals(null, assistPanelActionForY(170f))
     }
 
@@ -85,6 +85,58 @@ class LiveVisionSmokeTest {
         assertFalse(isPlayerTurnConfirmed(listOf("Opponent's", "Turn")))
         assertFalse(isPlayerTurnConfirmed(listOf("Your Turn", "Opponent Turn")))
         assertFalse(isPlayerTurnConfirmed(listOf("Waiting", "for opponent")))
+    }
+
+    @Test
+    fun autoQueueOnlyAcceptsKnownLobbyButtonsInsideThePlayArea() {
+        assertTrue(isAutoQueueButtonLabel("PLAY 1v1"))
+        assertTrue(isAutoQueueButtonLabel("Quick Play"))
+        assertFalse(isAutoQueueButtonLabel("Play Store"))
+        assertFalse(isAutoQueueButtonLabel("Opponent turn"))
+
+        assertEquals(PointF(260f, 250f), autoQueueTapPoint(android.graphics.Rect(220, 230, 300, 270), 520, 312))
+        assertEquals(null, autoQueueTapPoint(android.graphics.Rect(10, 10, 90, 40), 520, 312))
+        assertEquals(null, autoQueueTapPoint(android.graphics.Rect(20, 230, 80, 270), 520, 312))
+    }
+
+    @Test
+    fun syntheticDarkAimTraceIsDetectedButWhiteHighlightsAloneAreNot() {
+        val bitmap = Bitmap.createBitmap(520, 312, Bitmap.Config.ARGB_8888)
+        try {
+            val canvas = Canvas(bitmap)
+            canvas.drawColor(Color.rgb(18, 22, 28))
+            val felt = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(22, 108, 61) }
+            canvas.drawRect(80f, 40f, 440f, 270f, felt)
+            val pocketPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(8, 10, 12) }
+            listOf(
+                PointF(84f, 46f), PointF(260f, 46f), PointF(436f, 46f),
+                PointF(84f, 264f), PointF(260f, 264f), PointF(436f, 264f)
+            ).forEach { canvas.drawCircle(it.x, it.y, 8f, pocketPaint) }
+            val darkLine = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.rgb(20, 22, 24)
+                strokeWidth = 3f
+                style = Paint.Style.STROKE
+            }
+            canvas.drawLine(190f, 150f, 410f, 150f, darkLine)
+            val outline = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(15, 18, 20) }
+            val cue = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+            val red = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(220, 42, 48) }
+            val blue = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(40, 100, 220) }
+            val black = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(34, 35, 36) }
+            listOf(
+                Triple(180f, 150f, cue),
+                Triple(305f, 105f, red),
+                Triple(350f, 205f, blue),
+                Triple(390f, 150f, black)
+            ).forEach { (x, y, paint) ->
+                canvas.drawCircle(x, y, 8f, outline)
+                canvas.drawCircle(x, y, 7f, paint)
+            }
+            val result = GameAssistAccessibilityService.analyzeScreenshotForTest(bitmap)
+            assertEquals("A continuous dark aiming line should be recognized", 1f, result[4], 0f)
+        } finally {
+            bitmap.recycle()
+        }
     }
 
     @Test

@@ -276,7 +276,10 @@ if '"openLiveAssistSettings"' not in activity:
                                 .putBoolean("enabled", value)
                                 .apply()
                             if (!value) {
-                                prefs.edit().putBoolean("auto_play_enabled", false).apply()
+                                prefs.edit()
+                                    .putBoolean("auto_play_enabled", false)
+                                    .putBoolean("auto_queue_enabled", false)
+                                    .apply()
                             }
                             GameAssistAccessibilityService.instance?.refreshSettings()
                             result.success(true)
@@ -309,6 +312,23 @@ if '"openLiveAssistSettings"' not in activity:
                             result.success(true)
                         }
                     }
+                    "isAutoQueueEnabled" -> result.success(
+                        getSharedPreferences("game_assist", Context.MODE_PRIVATE).getBoolean("auto_queue_enabled", false)
+                    )
+                    "setAutoQueueEnabled" -> {
+                        val value = call.argument<Boolean>("value")
+                        if (value == null) result.error("INVALID_ARGUMENT", "value must be a boolean", null)
+                        else {
+                            val prefs = getSharedPreferences("game_assist", Context.MODE_PRIVATE)
+                            prefs.edit().putBoolean("auto_queue_enabled", value).apply()
+                            if (value) prefs.edit().putBoolean("enabled", true).apply()
+                            GameAssistAccessibilityService.instance?.refreshSettings()
+                            result.success(true)
+                        }
+                    }
+                    "getAutoQueueStatus" -> result.success(
+                        getSharedPreferences("game_assist", Context.MODE_PRIVATE).getString("auto_queue_status", "Disabled") ?: "Disabled"
+                    )
                     "getAutoPlayPower" -> result.success(
                         getSharedPreferences("game_assist", Context.MODE_PRIVATE).getInt("auto_play_power", 48)
                     )

@@ -274,4 +274,42 @@ void main() {
     expect(find.text('Enabled — 8 Ball Pool only'), findsOneWidget);
   });
 
+  testWidgets('Auto Queue is available separately from Auto Play and stores its state', (tester) async {
+    var enabled = false;
+    var saved = false;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+      switch (call.method) {
+        case 'hasUsageAccess': return false;
+        case 'isLiveAssistServiceEnabled': return true;
+        case 'isLiveAssistEnabled': return true;
+        case 'isAutoQueueEnabled': return enabled;
+        case 'getAutoQueueStatus': return enabled ? 'Searching · waiting for a visible Play button' : 'Disabled';
+        case 'setAutoQueueEnabled':
+          enabled = (call.arguments as Map)['value'] as bool;
+          saved = true;
+          return true;
+        default: return null;
+      }
+    });
+
+    await tester.pumpWidget(const MaterialApp(home: GameDetectionScreen()));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    expect(find.text('Auto Queue'), findsOneWidget);
+    final queueSwitch = find.descendant(
+      of: find.widgetWithText(SwitchListTile, 'Auto Queue'),
+      matching: find.byType(Switch),
+    );
+    await tester.ensureVisible(queueSwitch);
+    await tester.pumpAndSettle();
+    await tester.tap(queueSwitch);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    expect(saved, isTrue);
+    expect(enabled, isTrue);
+  });
+
 }
