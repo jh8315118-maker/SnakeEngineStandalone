@@ -1377,11 +1377,26 @@ class GameAssistAccessibilityService : AccessibilityService() {
                 queue[tail++] = start; seen[start] = 1
                 var left = w; var right = 0; var top = h; var bottom = 0; var count = 0
                 var red = 0.0; var green = 0.0; var blue = 0.0
+                var chromaticRed = 0.0; var chromaticGreen = 0.0; var chromaticBlue = 0.0
+                var chromaticSamples = 0
                 while (head < tail) {
                     val i = queue[head++]
                     val x = i % w; val y = i / w
                     left = min(left, x); right = max(right, x); top = min(top, y); bottom = max(bottom, y)
-                    red += Color.red(pixels[i]); green += Color.green(pixels[i]); blue += Color.blue(pixels[i]); count++
+                    val pixelRed = Color.red(pixels[i])
+                    val pixelGreen = Color.green(pixels[i])
+                    val pixelBlue = Color.blue(pixels[i])
+                    red += pixelRed; green += pixelGreen; blue += pixelBlue; count++
+                    val pixelChroma = max(pixelRed, max(pixelGreen, pixelBlue)) -
+                        min(pixelRed, min(pixelGreen, pixelBlue))
+                    // For striped balls, derive the line hue from the saturated
+                    // band rather than averaging it with the white stripe.
+                    if (pixelChroma >= 42 && max(pixelRed, max(pixelGreen, pixelBlue)) >= 76) {
+                        chromaticRed += pixelRed
+                        chromaticGreen += pixelGreen
+                        chromaticBlue += pixelBlue
+                        chromaticSamples++
+                    }
                     val neighbours = intArrayOf(
                         if (x > l) i - 1 else -1,
                         if (x < r) i + 1 else -1,
@@ -1406,8 +1421,13 @@ class GameAssistAccessibilityService : AccessibilityService() {
                 if (bw.toFloat() in minSize..maxSize && bh.toFloat() in minSize..maxSize &&
                     aspect in (1f / maxAspect)..maxAspect && count >= 12 &&
                     fill >= minFill && roundness >= minRoundness && roundness <= 1.55) {
+                    val sampleCount = if (chromaticSamples > 0) chromaticSamples else count
+                    val routeRed = if (chromaticSamples > 0) chromaticRed else red
+                    val routeGreen = if (chromaticSamples > 0) chromaticGreen else green
+                    val routeBlue = if (chromaticSamples > 0) chromaticBlue else blue
                     output.add(Blob((left + right) / 2f, (top + bottom) / 2f,
-                        max(bw, bh) / 2f, red / count, green / count, blue / count))
+                        max(bw, bh) / 2f, routeRed / sampleCount,
+                        routeGreen / sampleCount, routeBlue / sampleCount))
                 }
             }
             return output
