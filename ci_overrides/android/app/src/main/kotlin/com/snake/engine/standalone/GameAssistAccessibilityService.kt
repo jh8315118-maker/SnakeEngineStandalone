@@ -1839,7 +1839,7 @@ class GameAssistAccessibilityService : AccessibilityService() {
             var bestHits = 0
             var bestRun = 0
             val step = max(1f, cue.radius * .25f)
-            val sampleRadius = max(1, (cue.radius * .18f).toInt())
+            val sampleRadius = max(2, (cue.radius * .35f).toInt())
 
             for (degree in 0 until 360 step 2) {
                 val radians = degree * PI.toFloat() / 180f
@@ -1877,7 +1877,7 @@ class GameAssistAccessibilityService : AccessibilityService() {
                                     Color.green(color) > 148 && Color.red(color) < 165
                                 val luminance = Color.red(color) * .30f +
                                     Color.green(color) * .59f + Color.blue(color) * .11f
-                                val darkAimTrace = luminance < 54f && high - low < 76
+                                val darkAimTrace = luminance < 100f && high - low < 110
                                 if (white || cyan || darkAimTrace) {
                                     guidePixel = true
                                     break

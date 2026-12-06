@@ -156,8 +156,10 @@ class LiveVisionSmokeTest {
                 PointF(84f, 264f), PointF(260f, 264f), PointF(436f, 264f)
             ).forEach { canvas.drawCircle(it.x, it.y, 8f, pocketPaint) }
             val darkLine = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.rgb(20, 22, 24)
-                strokeWidth = 3f
+                // A mid-dark gray trace models the anti-aliased, downscaled
+                // cue guide from a real screenshot rather than a perfect black line.
+                color = Color.rgb(78, 80, 82)
+                strokeWidth = 2f
                 style = Paint.Style.STROKE
             }
             canvas.drawLine(190f, 150f, 410f, 150f, darkLine)
