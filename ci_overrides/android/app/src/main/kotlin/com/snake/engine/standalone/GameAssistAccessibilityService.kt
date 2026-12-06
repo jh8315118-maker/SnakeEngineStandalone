@@ -708,7 +708,7 @@ class GameAssistAccessibilityService : AccessibilityService() {
         screenOffsetY: Int
     ) {
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
-        if (!prefs.getBoolean("auto_queue_enabled", false)) {
+        if (!autoQueueEnabled()) {
             prefs.edit().putString("auto_queue_status", "Disabled").apply()
             return
         }
@@ -724,7 +724,7 @@ class GameAssistAccessibilityService : AccessibilityService() {
             "ball in hand", "game over", "foul", "break"
         )
         if (frame?.matchDetected == true || frame?.cueDetected == true ||
-            (frame?.ballCount ?: 0) >= 2 || words.any { word -> stateWords.any(word::contains) }) {
+            (frame?.ballCount ?: 0) >= 2 || words.any { word -> stateWords.any { state -> word.contains(state) } }) {
             prefs.edit().putString("auto_queue_status", "Waiting for the lobby · queue paused during a match").apply()
             return
         }
