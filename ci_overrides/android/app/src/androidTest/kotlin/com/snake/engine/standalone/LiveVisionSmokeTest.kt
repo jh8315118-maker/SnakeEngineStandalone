@@ -31,6 +31,18 @@ class LiveVisionSmokeTest {
     }
 
     @Test
+    fun powerBarDragTargetSupportsVerticalAndHorizontalControls() {
+        val vertical = powerBarDragTarget(PointF(20f, 10f), PointF(20f, 110f), 0.5f)
+        assertEquals(20f, vertical.x, 0.01f)
+        assertEquals(60f, vertical.y, 0.01f)
+
+        // On a right-side horizontal bar the drag axis points inward (right to left).
+        val horizontal = powerBarDragTarget(PointF(300f, 200f), PointF(100f, 200f), 0.5f)
+        assertEquals(200f, horizontal.x, 0.01f)
+        assertEquals(200f, horizontal.y, 0.01f)
+    }
+
+    @Test
     fun autoPlayWaitsForMovementAndStableBallPositionsBeforeNextShot() {
         val gate = BallSettleGate(requiredStableFrames = 3, minimumShotAgeMs = 2200L)
         gate.markShot(fingerprint = 100L, nowMs = 0L)
