@@ -365,6 +365,61 @@ if '"openLiveAssistSettings"' not in activity:
                     "getAutoPlayStatus" -> result.success(
                         getSharedPreferences("game_assist", Context.MODE_PRIVATE).getString("auto_play_status", "Disabled") ?: "Disabled"
                     )
+                    "getLineStyleEnabled" -> result.success(getSharedPreferences("game_assist", Context.MODE_PRIVATE).getBoolean("line_style_enabled", false))
+                    "setLineStyleEnabled" -> {
+                        val value = call.argument<Boolean>("value") ?: false
+                        getSharedPreferences("game_assist", Context.MODE_PRIVATE).edit().putBoolean("line_style_enabled", value).apply()
+                        GameAssistAccessibilityService.instance?.refreshSettings()
+                        result.success(true)
+                    }
+                    "getLineAutoFixEnabled" -> result.success(getSharedPreferences("game_assist", Context.MODE_PRIVATE).getBoolean("line_auto_fix_enabled", true))
+                    "setLineAutoFixEnabled" -> {
+                        val value = call.argument<Boolean>("value") ?: true
+                        getSharedPreferences("game_assist", Context.MODE_PRIVATE).edit().putBoolean("line_auto_fix_enabled", value).apply()
+                        GameAssistAccessibilityService.instance?.refreshSettings()
+                        result.success(true)
+                    }
+                    "getLineWidth" -> result.success(getSharedPreferences("game_assist", Context.MODE_PRIVATE).getInt("line_width", 100))
+                    "setLineWidth" -> {
+                        val value = call.argument<Int>("value")
+                        if (value == null) result.error("INVALID_ARGUMENT", "Line width must be an integer", null)
+                        else {
+                            getSharedPreferences("game_assist", Context.MODE_PRIVATE).edit().putInt("line_width", value.coerceIn(20, 180)).apply()
+                            GameAssistAccessibilityService.instance?.refreshSettings()
+                            result.success(true)
+                        }
+                    }
+                    "getLineOpacity" -> result.success(getSharedPreferences("game_assist", Context.MODE_PRIVATE).getInt("line_opacity", 100))
+                    "setLineOpacity" -> {
+                        val value = call.argument<Int>("value")
+                        if (value == null) result.error("INVALID_ARGUMENT", "Line opacity must be an integer", null)
+                        else {
+                            getSharedPreferences("game_assist", Context.MODE_PRIVATE).edit().putInt("line_opacity", value.coerceIn(0, 100)).apply()
+                            GameAssistAccessibilityService.instance?.refreshSettings()
+                            result.success(true)
+                        }
+                    }
+                    "getFailedBreakEnabled" -> result.success(getSharedPreferences("game_assist", Context.MODE_PRIVATE).getBoolean("failed_break_enabled", false))
+                    "setFailedBreakEnabled" -> {
+                        val value = call.argument<Boolean>("value") ?: false
+                        getSharedPreferences("game_assist", Context.MODE_PRIVATE).edit().putBoolean("failed_break_enabled", value).apply()
+                        result.success(true)
+                    }
+                    "getIllegalBreakEnabled" -> result.success(getSharedPreferences("game_assist", Context.MODE_PRIVATE).getBoolean("illegal_break_enabled", false))
+                    "setIllegalBreakEnabled" -> {
+                        val value = call.argument<Boolean>("value") ?: false
+                        getSharedPreferences("game_assist", Context.MODE_PRIVATE).edit().putBoolean("illegal_break_enabled", value).apply()
+                        result.success(true)
+                    }
+                    "getLanguage" -> result.success(getSharedPreferences("game_assist", Context.MODE_PRIVATE).getString("selected_language", "English") ?: "English")
+                    "setLanguage" -> {
+                        val value = call.argument<String>("value")
+                        if (value == null || value !in setOf("English", "Filipino")) result.error("INVALID_ARGUMENT", "Unsupported language", null)
+                        else {
+                            getSharedPreferences("game_assist", Context.MODE_PRIVATE).edit().putString("selected_language", value).apply()
+                            result.success(true)
+                        }
+                    }
 '''
     activity = activity.replace(marker, operations + marker, 1)
 
