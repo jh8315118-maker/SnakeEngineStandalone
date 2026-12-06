@@ -46,6 +46,15 @@ internal fun normalizeQueueLabel(value: String): String =
 internal fun exceedsPanelTouchSlop(dxPx: Float, dyPx: Float, touchSlopPx: Float): Boolean =
     kotlin.math.abs(dxPx) > touchSlopPx || kotlin.math.abs(dyPx) > touchSlopPx
 
+/** Interpolates along a detected vertical or horizontal power-bar drag axis. */
+internal fun powerBarDragTarget(start: PointF, end: PointF, power: Float): PointF {
+    val fraction = power.coerceIn(0.15f, 0.85f)
+    return PointF(
+        start.x + (end.x - start.x) * fraction,
+        start.y + (end.y - start.y) * fraction
+    )
+}
+
 /** Maps the three visible floating-panel rows to their actual actions. */
 internal fun assistPanelActionForY(yDp: Float): String? =
     when (yDp.toInt()) {
@@ -915,7 +924,7 @@ class GameAssistAccessibilityService : AccessibilityService() {
         }
         val power = getSharedPreferences(PREFS, MODE_PRIVATE)
             .getInt("auto_play_power", 48).coerceIn(15, 85) / 100f
-        val target = PointF(start.x, start.y + (end.y - start.y) * power)
+        val target = powerBarDragTarget(start, end, power)
         val path = Path().apply {
             moveTo(start.x, start.y)
             lineTo(target.x, target.y)
