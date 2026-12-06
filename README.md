@@ -9,7 +9,7 @@ An independent Android recreation based on the user-provided recovery source and
 - Installed-game detection, launch handoff, Play Store handoff, installed-only filtering, and local settings
 - Background foreground-app detection for supported game packages through Android Usage Access, using a visible Android foreground service and ongoing notification
 - Optional on-device 8 Ball Pool Live Assist using Android Accessibility screen capture, OCR, visual table/ball detection, and a non-touchable trajectory overlay
-- Experimental Auto Play with geometry-based shot selection and a fail-closed OCR turn gate; experimental Auto Queue for 8 Ball Pool and Carrom Pool with explicit matchmaking labels and nearby fee/purchase-text blocking
+- Experimental Auto Play with three selectable strategies (Pro Fast, Pro Player, Fast Mode), a fail-closed OCR turn gate, and geometry-based shot selection
 - Offline billiards trajectory practice with aspect-aware table geometry, first object-ball contact, ghost-ball contact point, cushion reflections, and six pocket openings
 - Android system share sheet, recovered help and community links
 - No user-facing key, account, activation, subscription, or licensing system
@@ -32,7 +32,7 @@ See [the evidence-based feature audit](docs/ORIGINAL_APK_FEATURE_AUDIT.md) for t
 
 ## Live assist limitations
 
-Live match recognition, trajectories, Auto Play, and Auto Queue are clean-room visual/gesture heuristics, not recovered Snake Engine internals. Match detection can misclassify similar screens; shot guidance does not fully model game rules, spin, throw, cloth friction, or all collisions. Auto Play requires clear table recognition, an aim line, power-bar geometry, and OCR evidence of the player's turn; unclear signals cause it to wait. Auto Queue relies on visible/accessibility labels and pauses near fee or purchase text, but this visual safeguard is not a guarantee. Test in low-stakes/free environments before enabling automation.
+Live match recognition, trajectories, and Auto Play are clean-room visual/gesture heuristics, not recovered Snake Engine internals. Match detection can misclassify similar screens; shot guidance does not fully model game rules, spin, throw, cloth friction, or all collisions. Auto Play requires clear table recognition, an aim line, power-bar geometry, and OCR evidence of the player's turn; unclear signals cause it to wait. Test in low-stakes/free environments before enabling automation.
 
 ## Original engine limitations
 

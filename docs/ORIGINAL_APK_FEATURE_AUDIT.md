@@ -26,7 +26,6 @@ The original APK contains a compiled Flutter AOT library (`libapp.so`) and a str
 ## What is not established by this APK inspection
 
 - No reliable app-specific evidence from the original Snake Engine APK strings alone establishes the exact algorithm for live-match detection.
-- The original Snake Engine APK's static strings do not reveal Auto Play or Auto Queue algorithms. Secondary distribution/marketing references do list Auto Table Join (AutoQueue) and Auto Play improvements for v2.2.6, but they do not disclose implementation details and are not proof of the exact runtime behavior.
 - The exact full supported-game catalog, supported language list, update URL/protocol, share payload, and all feature entitlement names remain to be recovered from the original runtime or trustworthy product documentation.
 - Exact native trajectory physics, cushion behavior, ball/pocket detection, and game-version offsets are not recoverable from the readable strings alone.
 
@@ -51,13 +50,11 @@ The public Snake Engine website currently advertises these feature categories:
 | Game | Publicly advertised capabilities | Not yet reproduced in the standalone build |
 |---|---|---|
 | 8 Ball Pool | Aim lines, power indicators, trajectory prediction; the homepage also lists Auto Play, Aim Assist, and Power Guide | Experimental clean-room implementation now includes on-device table/ball recognition, a non-touchable live trajectory overlay, and gesture-based Auto Play. Real-match accuracy, turn recognition, shot quality, and original-engine parity remain unverified |
-| Carrom Pool | Rebound lines, Auto Aim, Safe Mode; secondary v2.2.6 listing mentions Auto Table Join (AutoQueue) | Experimental Auto Queue is implemented for explicit matchmaking controls; live puck recognition, rebound prediction, Auto Aim, and Safe Mode are not implemented |
 | Soccer Stars | Kick prediction, position guide, power control | Live field/player recognition, kick prediction overlay, position guide, and power control |
 | All supported games | Overlay-based activation and automatic compatibility updates are described on the public download page | Foreground-package monitoring is implemented; the live trajectory overlay is currently 8 Ball Pool-only. Verified game-version compatibility and automatic update flow remain unimplemented |
 
 Sources: [Snake Engine public homepage](https://www.snakeengine.com/), [public download/compatibility page](https://www.snakeengine.com/download), [official Telegram channel](https://t.me/SnakeEngine), and [Snake Engine announcement identifying its verified Facebook profile](https://www.issuewire.com/snake-engine-launches-its-official-telegram-channel-surpassing-200k-subscribers-1846791425992025). These public references establish the current destinations, not necessarily the exact original 2.2.6 in-app links. Treat them as a secondary feature checklist only; they do not prove that every advertised feature existed in the exact user-supplied 2.2.6 APK, nor do they disclose implementation details.
 
-A third-party download listing for Snake Engine v2.2.6 lists Carrom Pool updates including “Auto Table Join (AutoQueue),” improved auto-play performance, and auto-play bug fixes. A separate reseller video page describes 8 Ball Pool Auto Play as having three modes and Auto Queue as searching for games automatically. These sources support adding Auto Play and Carrom AutoQueue to the feature checklist, but they do not disclose the underlying algorithms or prove exact UI behavior. References: https://shadow8bp.com/downloads/?file=aimking-0&platform=android and https://www.snakevip.com/pages/videos. Treat both as secondary sources.
 
 ## Native/manifest observations
 
