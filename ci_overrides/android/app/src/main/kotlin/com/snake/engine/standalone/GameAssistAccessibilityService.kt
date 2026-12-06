@@ -213,15 +213,11 @@ class GameAssistAccessibilityService : AccessibilityService() {
         refreshControlPanel()
         handler.removeCallbacks(poll)
         if (enabled() && foregroundPackage == gamePackage) handler.post(poll) else clearOverlay()
-         else {
-            // A user disable or departure from the supported game ends the
-            // previous queue-screen session; a later re-enable may act again.
-                    }
     }
 
     override fun onInterrupt() {
         handler.removeCallbacks(poll)
-                removeControlPanel()
+        removeControlPanel()
         clearOverlay()
     }
 
@@ -269,7 +265,9 @@ class GameAssistAccessibilityService : AccessibilityService() {
             refreshControlPanel()
             handler.removeCallbacks(poll)
             if (enabled() && foregroundPackage == gamePackage) handler.post(poll) else clearOverlay()
-            
+        }
+    }
+
     private fun clearOverlay() {
         overlay?.post { overlay?.show(emptyList(), null, null) }
     }
@@ -504,12 +502,6 @@ class GameAssistAccessibilityService : AccessibilityService() {
 
     private data class ScreenText(val text: String, val bounds: Rect)
 
-    /**
-     * Avoid blindly joining a table when a fee, coin amount, or purchase prompt is
-     * visible close to the detected matchmaking control. This is deliberately
-     * conservative: a false positive pauses  rather than spending currency.
-     */
-
     private fun recognizeText(bitmap: Bitmap): List<ScreenText> {
         return try {
             // Full-screen game frames can take longer than 1.4 s to recognize on
@@ -530,12 +522,6 @@ class GameAssistAccessibilityService : AccessibilityService() {
             emptyList()
         }
     }
-
-    /**
-     * OCR sometimes returns a two-word button as two separate lines
-     * (for example, "Find" and "Opponent"). Merge only adjacent, aligned
-     * lines so the matcher can still require an explicit, whitelisted label.
-     */
 
 
     private fun complete(frame: Frame?, assistActive: Boolean) {
