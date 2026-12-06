@@ -837,7 +837,7 @@ class GameAssistAccessibilityService : AccessibilityService() {
                         (it.second.y - it.first.y).toDouble()
                     )
                 }
-                if (!lineAutoFixEnabled || segmentLength >= 14f * density) {
+                if (!lineAutoFixEnabled || segmentLength >= (14f * density).toDouble()) {
                     canvas.drawPath(path, paint)
                 }
             }
