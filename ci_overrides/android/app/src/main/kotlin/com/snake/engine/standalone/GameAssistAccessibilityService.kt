@@ -60,7 +60,30 @@ internal fun isExplicitQueueLabel(label: String, isCarrom: Boolean): Boolean =
     if (isCarrom) {
         label in setOf("play carrom", "play disc pool", "find match", "quick play", "join table")
     } else {
-        label in setOf("find opponent", "find match", "quick play", "join table")
+        // Miniclip's documented main 1-on-1 entry point is labelled "Play 1 on 1".
+        label in setOf("find opponent", "find match", "play 1 on 1", "play 1v1", "quick play", "join table")
+    }
+
+internal fun isPlayerTurnConfirmed(texts: List<String>): Boolean {
+    val labels = texts.map(::normalizeQueueLabel).filter { it.isNotBlank() }
+    val opponentPhrases = listOf(
+        "opponent turn", "opponents turn", "opponent s turn",
+        "opponent shot", "opponents shot", "opponent s shot",
+        "opponent move", "opponents move", "opponent s move",
+        "waiting for opponent"
+    )
+    // An opponent indication always wins over a conflicting or stale positive OCR hit.
+    if (labels.any { label -> opponentPhrases.any { label.contains(it) } }) return false
+
+    val playerPhrases = listOf(
+        "your turn", "your shot", "your move", "take your shot", "shoot now"
+    )
+    if (labels.any { label -> playerPhrases.any { label.contains(it) } }) return true
+
+    // OCR can split a two-word HUD badge into consecutive lines ("Your" / "Turn").
+    return labels.zipWithNext().any { (first, second) ->
+        val combined = "$first $second"
+        playerPhrases.any { combined.contains(it) }
     }
 
 /**
@@ -521,6 +544,12 @@ class GameAssistAccessibilityService : AccessibilityService() {
 
                 try {
                     val recognized = if (queueActive || assistActive) recognizeText(bitmap) else emptyList()
+                    getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                        .putString(
+                            "last_ocr_text",
+                            recognized.take(18).joinToString(" | ") { normalizeQueueLabel(it.text) }
+                        )
+                        .apply()
                     if (queueActive) attemptAutoQueueFromText(recognized, offsetX, offsetY)
                     val frame = if (assistActive) {
                         Vision.analyze(
@@ -603,9 +632,12 @@ class GameAssistAccessibilityService : AccessibilityService() {
 
     private fun recognizeText(bitmap: Bitmap): List<ScreenText> {
         return try {
+            // Full-screen game frames can take longer than 1.4 s to recognize on
+            // mid-range phones. A short timeout silently produced empty OCR frames,
+            // disabling both queue detection and the Auto Play turn gate.
             val result = Tasks.await(
                 textRecognizer.process(InputImage.fromBitmap(bitmap, 0)),
-                1400L,
+                4000L,
                 TimeUnit.MILLISECONDS
             )
             result.textBlocks.flatMap { block ->
@@ -674,7 +706,7 @@ class GameAssistAccessibilityService : AccessibilityService() {
             if (isExplicitQueueLabel(label, isCarrom)) line to label else null
         }.sortedBy { (_, label) ->
             when (label) {
-                "find match", "find opponent" -> 0
+                "find match", "find opponent", "play 1 on 1", "play 1v1" -> 0
                 "quick play" -> 1
                 "join table" -> 2
                 "play carrom", "play disc pool" -> 3
@@ -734,6 +766,11 @@ class GameAssistAccessibilityService : AccessibilityService() {
                     .putFloat("match_confidence", frame?.confidence ?: 0f)
                     .putString("match_status", frame?.status ?: "No analysis frame returned")
                     .putInt("match_ball_count", frame?.ballCount ?: 0)
+                    .putInt("match_pocket_count", frame?.pocketCount ?: 0)
+                    .putBoolean("match_cue_found", frame?.cueDetected == true)
+                    .putBoolean("match_hud_confirmed", frame?.liveHudConfirmed == true)
+                    .putBoolean("match_power_control_found", frame?.powerControlDetected == true)
+                    .putBoolean("player_turn_confirmed", frame?.turnConfirmed == true)
                     .putBoolean("aim_line_detected", frame?.hasAimGuide == true)
                     .putString("diagnostic_status", frame?.status ?: "No analysis frame returned")
                     .putLong("last_frame_at", System.currentTimeMillis())
@@ -1004,7 +1041,12 @@ class GameAssistAccessibilityService : AccessibilityService() {
         val currentAim: PointF?,
         val recommendedAim: PointF?,
         val cueRadius: Float,
-        val cueStickLength: Float
+        val cueStickLength: Float,
+        val pocketCount: Int = 0,
+        val cueDetected: Boolean = false,
+        val liveHudConfirmed: Boolean = false,
+        val powerControlDetected: Boolean = false,
+        val turnConfirmed: Boolean = false
     )
 
     private class AssistOverlay(context: android.content.Context) : View(context) {
@@ -1133,7 +1175,22 @@ class GameAssistAccessibilityService : AccessibilityService() {
                     PointF((table.left + table.right) / 2f, table.bottom - th * .012f),
                     PointF(table.right - tw * .012f, table.bottom - th * .025f)
                 )
-                val pocketScores = pocketCenters.map { darkFraction(px, w, h, it, max(3f, tw * .018f).toInt()) }
+                // Pocket centers vary by table theme, crop and device scaling.
+                // Search a small neighborhood around each expected opening instead
+                // of sampling one brittle fixed pixel coordinate.
+                val pocketRadius = max(3f, tw * .018f).toInt()
+                val pocketScores = pocketCenters.map { center ->
+                    var bestScore = 0f
+                    val jitterX = max(2f, tw * .012f)
+                    val jitterY = max(2f, th * .018f)
+                    for (ix in -1..1) {
+                        for (iy in -1..1) {
+                            val sample = PointF(center.x + ix * jitterX, center.y + iy * jitterY)
+                            bestScore = max(bestScore, darkFraction(px, w, h, sample, pocketRadius))
+                        }
+                    }
+                    bestScore
+                }
                 val pocketCount = pocketScores.count { it >= .22f }
                 val cueFound = cue != null
                 val hasObjects = objects.isNotEmpty()
@@ -1157,23 +1214,7 @@ class GameAssistAccessibilityService : AccessibilityService() {
                 // Do not infer turn ownership from table visibility or an aim guide.
                 // Auto Play remains idle unless the visible HUD explicitly says it is
                 // this player's turn. OCR misses therefore fail safely instead of firing.
-                val normalizedHudText = scaledText.map { item ->
-                    item.text.lowercase(Locale.US)
-                        .replace(Regex("[^a-z0-9 ]"), " ")
-                        .replace(Regex("\\s+"), " ")
-                        .trim()
-                }
-                val explicitOpponentTurn = normalizedHudText.any { label ->
-                    listOf(
-                        "opponent turn", "opponents turn", "opponent s turn",
-                        "opponent shot", "opponents shot", "opponent s shot",
-                        "opponent move", "opponents move", "opponent s move",
-                        "waiting for opponent"
-                    ).any { label.contains(it) }
-                }
-                val playerTurnConfirmed = !explicitOpponentTurn && normalizedHudText.any { label ->
-                    listOf("your turn", "your shot", "your move").any { label.contains(it) }
-                }
+                val playerTurnConfirmed = isPlayerTurnConfirmed(scaledText.map { it.text })
                 // The live 8 Ball Pool table presents a vertical power bar on the
                 // left and an aiming wheel on the right. These controls distinguish
                 // the interactive table from a static table preview when OCR cannot
@@ -1264,7 +1305,12 @@ class GameAssistAccessibilityService : AccessibilityService() {
                     currentDirection,
                     recommended,
                     (cue?.radius ?: tw * .018f) * sx,
-                    max((cue?.radius ?: tw * .018f) * 7f, tw * .14f) * sx
+                    max((cue?.radius ?: tw * .018f) * 7f, tw * .14f) * sx,
+                    pocketCount = pocketCount,
+                    cueDetected = cueFound,
+                    liveHudConfirmed = liveHudConfirmed,
+                    powerControlDetected = leftPowerControlX != null && rightAimControlX != null,
+                    turnConfirmed = playerTurnConfirmed
                 )
             } finally {
                 if (bmp !== source) bmp.recycle()
@@ -1510,33 +1556,82 @@ class GameAssistAccessibilityService : AccessibilityService() {
             px: IntArray, w: Int, h: Int, table: Bounds, cue: Blob, blobs: List<Blob>
         ): PointF? {
             val maxDistance = min(table.right - table.left, table.bottom - table.top) * .86f
-            var bestScore = 0
             var best: PointF? = null
+            var bestScore = 0
+            var bestHits = 0
+            var bestRun = 0
+            val step = max(1f, cue.radius * .25f)
+            val sampleRadius = max(1, (cue.radius * .18f).toInt())
+
             for (degree in 0 until 360 step 2) {
                 val radians = degree * PI.toFloat() / 180f
-                val dx = cos(radians); val dy = sin(radians)
-                var score = 0
+                val dx = cos(radians)
+                val dy = sin(radians)
+                var hits = 0
+                var run = 0
+                var gap = 0
+                var longestRun = 0
                 var dist = cue.radius * 2f
+
                 while (dist < maxDistance) {
-                    val x = (cue.x + dx * dist).toInt(); val y = (cue.y + dy * dist).toInt()
-                    if (x <= table.left + 2 || x >= table.right - 2 || y <= table.top + 2 || y >= table.bottom - 2) break
-                    val onBall = blobs.any { b ->
-                        val bx = x - b.x; val by = y - b.y
-                        bx * bx + by * by < b.radius * b.radius * 2f
+                    val x = (cue.x + dx * dist).toInt()
+                    val y = (cue.y + dy * dist).toInt()
+                    if (x <= table.left + 2 || x >= table.right - 2 ||
+                        y <= table.top + 2 || y >= table.bottom - 2) break
+
+                    val onBall = blobs.any { ball ->
+                        val bx = x - ball.x
+                        val by = y - ball.y
+                        bx * bx + by * by < ball.radius * ball.radius * 2f
                     }
+                    var guidePixel = false
                     if (!onBall) {
-                        val c = px[y * w + x]
-                        val high = max(Color.red(c), max(Color.green(c), Color.blue(c)))
-                        val low = min(Color.red(c), min(Color.green(c), Color.blue(c)))
-                        val white = high > 205 && high - low < 105
-                        val cyan = Color.blue(c) > 168 && Color.green(c) > 148 && Color.red(c) < 165
-                        if (white || cyan) score++
+                        for (oy in -sampleRadius..sampleRadius) {
+                            for (ox in -sampleRadius..sampleRadius) {
+                                val sx = x + ox
+                                val sy = y + oy
+                                if (sx !in 0 until w || sy !in 0 until h) continue
+                                val color = px[sy * w + sx]
+                                val high = max(Color.red(color), max(Color.green(color), Color.blue(color)))
+                                val low = min(Color.red(color), min(Color.green(color), Color.blue(color)))
+                                val white = high > 210 && high - low < 105
+                                val cyan = Color.blue(color) > 168 &&
+                                    Color.green(color) > 148 && Color.red(color) < 165
+                                if (white || cyan) {
+                                    guidePixel = true
+                                    break
+                                }
+                            }
+                            if (guidePixel) break
+                        }
                     }
-                    dist += max(1.5f, cue.radius * .55f)
+
+                    if (guidePixel) {
+                        hits++
+                        run++
+                        gap = 0
+                        longestRun = max(longestRun, run)
+                    } else if (run > 0 && gap == 0) {
+                        // Permit one missing sample for dotted / anti-aliased guides.
+                        gap = 1
+                    } else {
+                        longestRun = max(longestRun, run)
+                        run = 0
+                        gap = 0
+                    }
+                    dist += step
                 }
-                if (score > bestScore) { bestScore = score; best = PointF(dx, dy) }
+
+                longestRun = max(longestRun, run)
+                val score = hits * 2 + longestRun * 5
+                if (score > bestScore) {
+                    bestScore = score
+                    bestHits = hits
+                    bestRun = longestRun
+                    best = PointF(dx, dy)
+                }
             }
-            return if (bestScore >= 5) best else null
+            return if (bestHits >= 7 && bestRun >= 3) best else null
         }
 
         private fun predict(cue: Blob, objects: List<Blob>, d: PointF, board: Bounds): List<List<PointF>> {
@@ -1603,7 +1698,8 @@ class GameAssistAccessibilityService : AccessibilityService() {
                 if (frame.matchDetected) 1f else 0f,
                 frame.paths.size.toFloat(),
                 frame.ballCount.toFloat(),
-                frame.confidence
+                frame.confidence,
+                if (frame.hasAimGuide) 1f else 0f
             )
         }
     }
