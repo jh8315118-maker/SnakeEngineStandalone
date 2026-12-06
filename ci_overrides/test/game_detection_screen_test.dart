@@ -205,6 +205,38 @@ void main() {
     expect(find.text('8 Ball Pool table found · live aim and best-shot guide'), findsOneWidget);
   });
 
+  testWidgets('shows all three Auto Play modes and trajectory settings', (tester) async {
+    var selectedMode = 'pro_fast';
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+      switch (call.method) {
+        case 'hasUsageAccess': return false;
+        case 'isLiveAssistServiceEnabled': return true;
+        case 'isLiveAssistEnabled': return true;
+        case 'isAutoPlayEnabled': return true;
+        case 'getAutoPlayMode': return selectedMode;
+        case 'setAutoPlayMode':
+          selectedMode = (call.arguments as Map)['value'] as String;
+          return true;
+        default: return null;
+      }
+    });
+    await tester.pumpWidget(const MaterialApp(home: GameDetectionScreen()));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(find.text('Pro Fast'), findsOneWidget);
+    expect(find.text('Pro Player'), findsOneWidget);
+    expect(find.text('Fast Mode'), findsOneWidget);
+    await tester.ensureVisible(find.text('Pro Player'));
+    await tester.tap(find.text('Pro Player'));
+    await tester.pump();
+    expect(selectedMode, 'pro_player');
+    expect(find.text('Line Style'), findsOneWidget);
+    expect(find.text('Line Auto-Fix'), findsOneWidget);
+    expect(find.textContaining('Line Width'), findsOneWidget);
+    expect(find.textContaining('Line Opacity'), findsOneWidget);
+    expect(find.text('LANGUAGE SETTINGS'), findsOneWidget);
+  });
   testWidgets('Live Assist switch stores the user enabled state', (tester) async {
     var enabled = false;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
