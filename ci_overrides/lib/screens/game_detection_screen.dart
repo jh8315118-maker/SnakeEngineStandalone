@@ -27,6 +27,7 @@ class _GameDetectionScreenState extends State<GameDetectionScreen> with WidgetsB
   String _powerBarLocation = 'left';
   String _powerBarOrientation = 'vertical';
   bool _lineStyleEnabled = false, _lineAutoFixEnabled = true;
+  bool _failedBreakEnabled = false, _illegalBreakEnabled = false;
   double _lineWidth = 100, _lineOpacity = 100;
   String _language = 'English';
   String _liveDiagnosticStatus = 'Waiting for Accessibility service';
@@ -173,6 +174,8 @@ class _GameDetectionScreenState extends State<GameDetectionScreen> with WidgetsB
         _channel.invokeMethod<bool>('getLineAutoFixEnabled'),
         _channel.invokeMethod<int>('getLineWidth'),
         _channel.invokeMethod<int>('getLineOpacity'),
+        _channel.invokeMethod<bool>('getFailedBreakEnabled'),
+        _channel.invokeMethod<bool>('getIllegalBreakEnabled'),
         _channel.invokeMethod<String>('getLanguage'),
       ]);
       if (mounted) {
@@ -197,7 +200,9 @@ class _GameDetectionScreenState extends State<GameDetectionScreen> with WidgetsB
           _lineAutoFixEnabled = results[17] as bool? ?? true;
           _lineWidth = (results[18] as int? ?? 100).toDouble();
           _lineOpacity = (results[19] as int? ?? 100).toDouble();
-          _language = results[20] as String? ?? 'English';
+          _failedBreakEnabled = results[20] as bool? ?? false;
+          _illegalBreakEnabled = results[21] as bool? ?? false;
+          _language = results[22] as String? ?? 'English';
         });
       }
     } catch (_) {
@@ -483,6 +488,18 @@ class _GameDetectionScreenState extends State<GameDetectionScreen> with WidgetsB
                           ChoiceChip(label: const Text('Fast Mode'), selected: _autoPlayMode == 'fast_mode', onSelected: (_) => _setAutoPlayMode('fast_mode')),
                         ]),
                       ]),
+                    ),
+                    SwitchListTile(
+                      contentPadding: const EdgeInsets.only(left: 16),
+                      value: _failedBreakEnabled,
+                      onChanged: (v) => _setBooleanSetting('setFailedBreakEnabled', v, (x) => _failedBreakEnabled = x),
+                      title: const Text('Failed break'),
+                    ),
+                    SwitchListTile(
+                      contentPadding: const EdgeInsets.only(left: 16),
+                      value: _illegalBreakEnabled,
+                      onChanged: (v) => _setBooleanSetting('setIllegalBreakEnabled', v, (x) => _illegalBreakEnabled = x),
+                      title: const Text('Illegal break'),
                     ),
                     Padding(
                       padding: const EdgeInsets.only(left: 16, right: 8, top: 6),
